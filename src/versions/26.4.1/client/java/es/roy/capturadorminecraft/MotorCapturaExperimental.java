@@ -1,14 +1,15 @@
 package es.roy.capturadorminecraft;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.GpuFence;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
@@ -30,12 +31,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Prototipo opcional de lectura de pantalla para Minecraft 26.4.1.
+ * Motor alternativo experimental para Minecraft 26.4.1.
+ * Reutiliza búferes de lectura GPU y consulta una valla sin bloquear.
+ * La codificación y escritura PNG se ejecutan en un trabajador independiente.
  *
- * Reutiliza búferes de lectura GPU entre capturas y consulta una valla sin
- * espera antes de mapear cada búfer. La escritura PNG se hace en segundo plano.
- *
- * No se activa por defecto: todavía necesita pruebas reales frente a F2.
+ * Está desactivado por defecto y necesita validación visual y de rendimiento.
  */
 public final class MotorCapturaExperimental {
     private static final Logger LOGGER =
@@ -46,11 +46,6 @@ public final class MotorCapturaExperimental {
 
     private static final int MAX_RANURAS = 2;
     private static final int MAX_CAPTURAS_PENDIENTES = 2;
-
-    /*
-     * Limita el uso de memoria de la GPU. Si una captura supera 48 MiB,
-     * se usa la ruta estable de Minecraft.
-     */
     private static final long MAX_BYTES_POR_RANURA = 48L * 1024L * 1024L;
     private static final long MAX_BYTES_TOTALES = MAX_BYTES_POR_RANURA * MAX_RANURAS;
 
@@ -80,6 +75,8 @@ public final class MotorCapturaExperimental {
     private static int anchoPool = -1;
     private static int altoPool = -1;
     private static long bytesAsignados;
+    private static GpuDevice dispositivoPool;
+    private static boolean cerrando;
 
     private MotorCapturaExperimental() {
     }
@@ -88,36 +85,43 @@ public final class MotorCapturaExperimental {
         private GpuBuffer buffer;
         private GpuFence valla;
         private boolean enVuelo;
+        private boolean invalidada;
+        private long capacidad;
         private int ancho;
         private int alto;
+        private Path directorio;
     }
 
-    /**
-     * Inicia una lectura GPU. Debe llamarse desde el hilo de renderizado.
-     * Si el backend/formato no es compatible, utiliza el capturador estable.
-     */
+    /** Debe invocarse desde el hilo gráfico. */
     public static void solicitarCaptura(Minecraft cliente) {
+        if (cerrando) {
+            return;
+        }
+
         if (!RenderSystem.isOnRenderThread()) {
-            LOGGER.warn("El prototipo no está en el hilo de renderizado; se usará la captura estable.");
+            LOGGER.warn("La solicitud experimental llegó fuera del hilo gráfico; se usará la captura estable.");
             ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
 
         RenderTarget objetivo;
         GpuTexture textura;
+        GpuDevice dispositivo;
         try {
             objetivo = AdaptadorRenderPrincipal.obtener(cliente);
             textura = objetivo == null ? null : objetivo.getColorTexture();
+            dispositivo = RenderSystem.getDevice();
         } catch (RuntimeException error) {
-            LOGGER.warn("No se pudo consultar la textura principal; se usará la captura estable.", error);
+            LOGGER.warn("No se pudo consultar el objetivo o dispositivo gráfico; se usará la captura estable.", error);
             ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
 
         if (textura == null
                 || textura.isClosed()
-                || textura.getFormat() != GpuFormat.RGBA8_UNORM) {
-            LOGGER.warn("Formato de textura no compatible con el prototipo; se usará la captura estable.");
+                || textura.getFormat() != GpuFormat.RGBA8_UNORM
+                || (textura.usage() & GpuTexture.USAGE_COPY_SRC) == 0) {
+            LOGGER.warn("La textura principal no permite una copia RGBA8 compatible; se usará la captura estable.");
             ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
@@ -125,21 +129,22 @@ public final class MotorCapturaExperimental {
         int ancho = textura.getWidth(0);
         int alto = textura.getHeight(0);
         long bytes;
-
         try {
             if (ancho <= 0 || alto <= 0) {
                 throw new IllegalArgumentException("La textura tiene dimensiones no válidas.");
             }
             bytes = Math.multiplyExact(Math.multiplyExact((long) ancho, (long) alto), 4L);
         } catch (ArithmeticException | IllegalArgumentException error) {
-            LOGGER.warn("Dimensiones no compatibles con el prototipo; se usará la captura estable.", error);
+            LOGGER.warn("Las dimensiones no son compatibles con el prototipo; se usará la captura estable.", error);
             ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
 
         if (bytes > MAX_BYTES_POR_RANURA) {
-            LOGGER.warn("La imagen requiere {} MiB; supera el límite del prototipo. Se usará la captura estable.",
-                    bytes / (1024.0 * 1024.0));
+            LOGGER.warn(
+                    "La imagen requiere {} MiB y supera el límite experimental; se usará la captura estable.",
+                    bytes / (1024.0 * 1024.0)
+            );
             ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
@@ -153,21 +158,22 @@ public final class MotorCapturaExperimental {
         GpuFence vallaCreada = null;
 
         try {
-            if (!prepararResolucion(ancho, alto)) {
+            if (!prepararPool(ancho, alto, dispositivo)) {
                 liberarCaptura();
-                LOGGER.warn("Hay una lectura anterior pendiente; se usará la captura estable.");
+                LOGGER.warn("Hay una transferencia anterior usando el pool gráfico; se usará la captura estable.");
                 ServicioCapturas.solicitarCaptura(cliente);
                 return;
             }
 
-            ranura = obtenerRanuraLibre(bytes);
+            ranura = obtenerRanuraLibre(bytes, dispositivo);
             if (ranura == null) {
                 liberarCaptura();
-                LOGGER.warn("No hay ranuras de lectura libres; se omite esta captura.");
+                LOGGER.warn("No hay una ranura de lectura libre; se usará la captura estable.");
+                ServicioCapturas.solicitarCaptura(cliente);
                 return;
             }
 
-            CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+            CommandEncoder encoder = dispositivo.createCommandEncoder();
             encoder.copyTextureToBuffer(textura, ranura.buffer, 0L, 0);
             vallaCreada = encoder.createFence();
             encoder.submit();
@@ -175,18 +181,16 @@ public final class MotorCapturaExperimental {
             ranura.valla = vallaCreada;
             ranura.ancho = ancho;
             ranura.alto = alto;
+            ranura.directorio = directorioCapturas(cliente);
             ranura.enVuelo = true;
         } catch (RuntimeException error) {
             if (vallaCreada != null) {
-                try {
-                    vallaCreada.close();
-                } catch (RuntimeException cierre) {
-                    error.addSuppressed(cierre);
-                }
+                cerrarValla(vallaCreada);
             }
             if (ranura != null) {
-                ranura.enVuelo = false;
                 ranura.valla = null;
+                ranura.enVuelo = false;
+                ranura.invalidada = true;
             }
 
             liberarCaptura();
@@ -196,11 +200,11 @@ public final class MotorCapturaExperimental {
     }
 
     /**
-     * Consulta las vallas sin esperar. Solo mapea el búfer cuando la GPU
-     * confirma que la copia ha terminado.
+     * Consulta las vallas sin espera. Solo mapea el búfer después de confirmar
+     * que la copia de textura ha finalizado.
      */
     public static void procesarCapturasPendientes(Minecraft cliente) {
-        if (!RenderSystem.isOnRenderThread()) {
+        if (cerrando || !RenderSystem.isOnRenderThread()) {
             return;
         }
 
@@ -213,7 +217,7 @@ public final class MotorCapturaExperimental {
             try {
                 completada = ranura.valla.awaitCompletion(0L);
             } catch (RuntimeException error) {
-                finalizarRanuraConError(ranura, "No se pudo consultar la valla de GPU.", error);
+                finalizarRanuraConError(ranura, "No se pudo consultar la valla de GPU.", error, cliente);
                 continue;
             }
 
@@ -221,32 +225,42 @@ public final class MotorCapturaExperimental {
                 continue;
             }
 
-            try {
-                ranura.valla.close();
-            } catch (RuntimeException error) {
-                LOGGER.warn("No se pudo liberar una valla de GPU.", error);
-            }
+            GpuFence vallaTerminada = ranura.valla;
             ranura.valla = null;
             ranura.enVuelo = false;
+            cerrarValla(vallaTerminada);
 
             NativeImage imagen = null;
             try {
-                imagen = new NativeImage(ranura.ancho, ranura.alto, false);
+                if (ranura.buffer == null || ranura.buffer.isClosed() || ranura.invalidada) {
+                    throw new IllegalStateException("El búfer de lectura dejó de estar disponible.");
+                }
 
+                long bytesImagen = Math.multiplyExact(
+                        Math.multiplyExact((long) ranura.ancho, (long) ranura.alto),
+                        4L
+                );
+
+                if (ranura.buffer.size() < bytesImagen
+                        || (ranura.buffer.usage() & GpuBuffer.USAGE_MAP_READ) == 0) {
+                    throw new IllegalStateException("El búfer no tiene tamaño o permisos de lectura suficientes.");
+                }
+
+                imagen = new NativeImage(ranura.ancho, ranura.alto, false);
                 try (GpuBufferSlice.MappedView mapeado = ranura.buffer.map(true, false)) {
                     ByteBuffer origen = mapeado.data().slice();
-                    if ((long) origen.remaining() < (long) ranura.ancho * ranura.alto * 4L) {
+                    if (!origen.isDirect() || (long) origen.remaining() < bytesImagen) {
                         throw new IllegalStateException(
-                                "El búfer mapeado contiene menos bytes de los esperados."
+                                "El búfer mapeado no es directo o contiene menos bytes de los esperados."
                         );
                     }
 
                     /*
-                     * La textura se comprueba como RGBA8_UNORM y NativeImage
-                     * usa formato RGBA. La igualdad final de píxeles y la
-                     * orientación deben verificarse en el juego por backend.
+                     * RGBA8_UNORM y NativeImage RGBA usan cuatro bytes por
+                     * píxel. El ancho * 4 también cumple alineación de 4 bytes.
+                     * La orientación visual todavía requiere prueba real en
+                     * Vulkan y OpenGL.
                      */
-                    long bytesImagen = (long) ranura.ancho * ranura.alto * 4L;
                     MemoryUtil.memCopy(
                             MemoryUtil.memAddress(origen),
                             imagen.getPointer(),
@@ -254,14 +268,16 @@ public final class MotorCapturaExperimental {
                     );
                 }
 
-                enviarAlEscritor(imagen, cliente);
+                enviarAlEscritor(imagen, ranura.directorio);
                 imagen = null;
             } catch (RuntimeException error) {
-                LOGGER.error("No se pudo convertir el búfer GPU en una imagen PNG.", error);
+                LOGGER.error("No se pudo convertir el búfer GPU en una imagen PNG; se repetirá por la ruta estable.", error);
                 if (imagen != null) {
                     imagen.close();
                 }
+                ranura.invalidada = true;
                 liberarCaptura();
+                ServicioCapturas.solicitarCaptura(cliente);
             }
         }
     }
@@ -282,8 +298,24 @@ public final class MotorCapturaExperimental {
         CAPTURAS_PENDIENTES.decrementAndGet();
     }
 
-    private static boolean prepararResolucion(int ancho, int alto) {
-        if (anchoPool == ancho && altoPool == alto) {
+    private static Path directorioCapturas(Minecraft cliente) {
+        return cliente.gameDirectory.toPath()
+                .resolve("screenshots")
+                .resolve("CapturadorMinecraft");
+    }
+
+    private static boolean prepararPool(int ancho, int alto, GpuDevice dispositivo) {
+        boolean cambios = anchoPool != ancho
+                || altoPool != alto
+                || dispositivoPool != dispositivo;
+
+        for (Ranura ranura : RANURAS) {
+            if (ranura.invalidada || (ranura.buffer != null && ranura.buffer.isClosed())) {
+                cambios = true;
+            }
+        }
+
+        if (!cambios) {
             return true;
         }
 
@@ -296,38 +328,71 @@ public final class MotorCapturaExperimental {
         liberarBuffers();
         anchoPool = ancho;
         altoPool = alto;
+        dispositivoPool = dispositivo;
         return true;
     }
 
-    private static Ranura obtenerRanuraLibre(long bytes) {
+    private static Ranura obtenerRanuraLibre(long bytes, GpuDevice dispositivo) {
         for (Ranura ranura : RANURAS) {
-            if (ranura.buffer != null && !ranura.enVuelo) {
-                return ranura;
+            if (ranura.enVuelo) {
+                continue;
+            }
+
+            if (ranura.invalidada || (ranura.buffer != null && ranura.buffer.isClosed())) {
+                liberarBuffer(ranura);
+            }
+
+            if (ranura.buffer != null) {
+                boolean puedeReutilizar = ranura.buffer.size() >= bytes
+                        && (ranura.buffer.usage() & GpuBuffer.USAGE_MAP_READ) != 0
+                        && (ranura.buffer.usage() & GpuBuffer.USAGE_COPY_DST) != 0;
+
+                if (puedeReutilizar) {
+                    return ranura;
+                }
+                liberarBuffer(ranura);
             }
         }
 
         for (Ranura ranura : RANURAS) {
-            if (ranura.buffer == null && !ranura.enVuelo) {
-                if (bytesAsignados + bytes > MAX_BYTES_TOTALES) {
-                    return null;
-                }
-
-                ranura.buffer = RenderSystem.getDevice().createBuffer(
-                        () -> "Capturador Minecraft lectura " + anchoPool + "x" + altoPool,
-                        GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
-                        bytes
-                );
-                bytesAsignados += bytes;
-                return ranura;
+            if (ranura.buffer != null || ranura.enVuelo) {
+                continue;
             }
+
+            if (bytesAsignados + bytes > MAX_BYTES_TOTALES) {
+                return null;
+            }
+
+            GpuBuffer buffer = dispositivo.createBuffer(
+                    () -> "Capturador Minecraft lectura " + anchoPool + "x" + altoPool,
+                    GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST,
+                    bytes
+            );
+
+            if (buffer == null
+                    || buffer.isClosed()
+                    || buffer.size() < bytes
+                    || (buffer.usage() & GpuBuffer.USAGE_MAP_READ) == 0
+                    || (buffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
+                if (buffer != null && !buffer.isClosed()) {
+                    buffer.close();
+                }
+                throw new IllegalStateException("El dispositivo creó un búfer incompatible.");
+            }
+
+            ranura.buffer = buffer;
+            ranura.capacidad = buffer.size();
+            ranura.invalidada = false;
+            bytesAsignados += ranura.capacidad;
+            return ranura;
         }
 
         return null;
     }
 
-    private static void enviarAlEscritor(NativeImage imagen, Minecraft cliente) {
+    private static void enviarAlEscritor(NativeImage imagen, Path directorio) {
         try {
-            ESCRITOR_PNG.execute(() -> guardarImagen(imagen, cliente));
+            ESCRITOR_PNG.execute(() -> guardarImagen(imagen, directorio));
         } catch (RejectedExecutionException error) {
             imagen.close();
             liberarCaptura();
@@ -335,16 +400,11 @@ public final class MotorCapturaExperimental {
         }
     }
 
-    private static void guardarImagen(NativeImage imagen, Minecraft cliente) {
+    private static void guardarImagen(NativeImage imagen, Path directorio) {
         Path archivo = null;
         try {
-            Path directorio = cliente.gameDirectory.toPath()
-                    .resolve("screenshots")
-                    .resolve("CapturadorMinecraft");
-
             archivo = crearArchivoUnico(directorio);
             imagen.writeToFile(archivo);
-
             LOGGER.debug(
                     "Captura experimental guardada: {} ({} × {}).",
                     archivo,
@@ -379,11 +439,10 @@ public final class MotorCapturaExperimental {
                     numero
             );
             Path candidato = directorio.resolve(nombre);
-
             try {
                 return Files.createFile(candidato);
             } catch (FileAlreadyExistsException ignorado) {
-                // Se prueba con el siguiente número sin sobrescribir archivos.
+                // Prueba el siguiente número sin sobrescribir una captura previa.
             }
         }
     }
@@ -391,74 +450,132 @@ public final class MotorCapturaExperimental {
     private static void finalizarRanuraConError(
             Ranura ranura,
             String mensaje,
-            RuntimeException error
+            RuntimeException error,
+            Minecraft cliente
     ) {
         if (ranura.valla != null) {
-            try {
-                ranura.valla.close();
-            } catch (RuntimeException cierre) {
-                error.addSuppressed(cierre);
-            }
+            cerrarValla(ranura.valla);
         }
         ranura.valla = null;
         ranura.enVuelo = false;
+        ranura.invalidada = true;
         liberarCaptura();
-        LOGGER.error(mensaje, error);
+        LOGGER.error(mensaje + " Se recurrirá a la captura estable.", error);
+        ServicioCapturas.solicitarCaptura(cliente);
     }
 
-    /**
-     * Libera las ranuras que no tengan una copia GPU pendiente al cerrar.
-     * Las transferencias restantes se dejan al proceso de cierre del backend.
-     */
-    public static void cerrar(Minecraft cliente) {
-        ESCRITOR_PNG.shutdown();
+    private static void cerrarValla(GpuFence valla) {
+        try {
+            valla.close();
+        } catch (RuntimeException error) {
+            LOGGER.warn("No se pudo liberar una valla GPU.", error);
+        }
+    }
 
-        if (!RenderSystem.isOnRenderThread()) {
-            LOGGER.warn("El cliente se cerró fuera del hilo de renderizado; el backend liberará los recursos GPU restantes.");
+    private static void liberarBuffer(Ranura ranura) {
+        if (ranura.enVuelo) {
             return;
         }
 
+        if (ranura.buffer != null) {
+            try {
+                if (!ranura.buffer.isClosed()) {
+                    ranura.buffer.close();
+                }
+            } catch (RuntimeException error) {
+                LOGGER.warn("No se pudo liberar un búfer GPU invalidado.", error);
+            }
+            bytesAsignados = Math.max(0L, bytesAsignados - ranura.capacidad);
+        }
+
+        ranura.buffer = null;
+        ranura.capacidad = 0L;
+        ranura.invalidada = false;
+        ranura.ancho = 0;
+        ranura.alto = 0;
+        ranura.directorio = null;
+    }
+
+    /**
+     * Espera de forma limitada al escritor PNG y libera solo los recursos
+     * gráficos sin transferencias pendientes. El backend gestiona lo restante.
+     */
+    public static void cerrar(Minecraft cliente) {
+        if (cerrando) {
+            return;
+        }
+        cerrando = true;
+
+        ESCRITOR_PNG.shutdown();
+        try {
+            if (!ESCRITOR_PNG.awaitTermination(5, TimeUnit.SECONDS)) {
+                LOGGER.warn(
+                        "El escritor PNG experimental sigue ocupado al cerrar (activas={}, en cola={}).",
+                        ESCRITOR_PNG.getActiveCount(),
+                        ESCRITOR_PNG.getQueue().size()
+                );
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            LOGGER.warn("Se interrumpió la espera del escritor PNG experimental.", error);
+        }
+
+        if (!RenderSystem.isOnRenderThread()) {
+            LOGGER.warn("El cliente se cerró fuera del hilo gráfico; el backend liberará los recursos GPU restantes.");
+            return;
+        }
+
+        int transferenciasPendientes = 0;
         for (Ranura ranura : RANURAS) {
-            if (ranura.valla != null) {
+            if (ranura.enVuelo && ranura.valla != null) {
                 boolean completada;
                 try {
                     completada = ranura.valla.awaitCompletion(0L);
-                } catch (RuntimeException ignorado) {
+                } catch (RuntimeException error) {
                     completada = false;
                 }
 
                 if (!completada) {
+                    transferenciasPendientes++;
                     continue;
                 }
 
-                ranura.valla.close();
+                cerrarValla(ranura.valla);
                 ranura.valla = null;
                 ranura.enVuelo = false;
+                liberarCaptura();
             }
 
-            if (ranura.buffer != null && !ranura.enVuelo) {
-                ranura.buffer.close();
-                ranura.buffer = null;
+            if (!ranura.enVuelo) {
+                liberarBuffer(ranura);
+            } else {
+                transferenciasPendientes++;
             }
         }
 
-        bytesAsignados = 0L;
         anchoPool = -1;
         altoPool = -1;
+        dispositivoPool = null;
+
+        if (transferenciasPendientes > 0) {
+            LOGGER.warn(
+                    "Quedaban {} transferencias GPU pendientes al cerrar; se dejan al cierre del backend.",
+                    transferenciasPendientes
+            );
+        }
     }
 
     private static void liberarBuffers() {
         for (Ranura ranura : RANURAS) {
-            if (ranura.buffer != null) {
-                ranura.buffer.close();
-                ranura.buffer = null;
+            if (ranura.valla != null) {
+                cerrarValla(ranura.valla);
+                ranura.valla = null;
             }
-            ranura.valla = null;
             ranura.enVuelo = false;
-            ranura.ancho = 0;
-            ranura.alto = 0;
+            liberarBuffer(ranura);
         }
 
         bytesAsignados = 0L;
+        dispositivoPool = null;
     }
 }

@@ -10,9 +10,7 @@ import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Adaptador de entrada para Minecraft 26.4.1.
- */
+/** Adaptador de entrada para Minecraft 26.4.1. */
 public final class CapturadorMinecraftCliente implements ClientModInitializer {
     public static final String MOD_ID = "capturador_minecraft";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -51,9 +49,10 @@ public final class CapturadorMinecraftCliente implements ClientModInitializer {
             }
         });
 
-        ClientLifecycleEvents.CLIENT_STOPPING.register(
-                MotorCapturaExperimental::cerrar
-        );
+        ClientLifecycleEvents.CLIENT_STOPPING.register(cliente -> {
+            MotorCapturaExperimental.cerrar(cliente);
+            ServicioCapturas.cerrar(cliente);
+        });
 
         LOGGER.info(
                 "Capturador de Minecraft iniciado para 26.4.1. Motor experimental: {}.",
