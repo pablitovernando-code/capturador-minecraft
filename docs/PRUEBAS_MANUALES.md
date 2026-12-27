@@ -40,9 +40,10 @@ Para cada versión (26.1, 26.2, 26.3 y 26.4.1):
 2. Comprobar en el registro que aparece "Motor experimental: activado".
 3. Entrar en un mundo con Vulkan y hacer capturas con F9. Después repetir con OpenGL.
 4. Confirmar que se guardan PNG completos y que no hay errores de formato, orientación o color.
-5. Cambiar la resolución mientras se juega y comprobar que la ruta alternativa estable se utiliza si todavía hay una transferencia anterior en curso.
-6. Probar capturas consecutivas y verificar que no se supera el límite de dos solicitudes pendientes ni el presupuesto de 96 MiB de búferes GPU.
-7. Repetir el mismo escenario con el argumento experimental desactivado para comparar el motor estable.
+5. Cambiar la resolución mientras se juega; comprobar que el pool se reconstruye únicamente cuando no hay transferencias pendientes.
+6. Cerrar y volver a abrir el mundo, cambiar el modo gráfico si es posible y comprobar que no se reutilizan búferes cerrados.
+7. Probar capturas consecutivas y verificar que no se supera el límite de dos solicitudes pendientes ni el presupuesto de 96 MiB de búferes GPU.
+8. Repetir el mismo escenario con el argumento experimental desactivado para comparar el motor estable.
 
 El motor experimental no se activa en 26.1, 26.2 ni 26.3. No se debe distribuir como predeterminado hasta completar estas pruebas.
 
@@ -60,6 +61,12 @@ Para ambos motores:
 6. Repetir la prueba con una ráfaga corta para comparar cuántas capturas completas puede guardar cada método sin bloqueos ni pérdida de solicitudes.
 
 No se debe afirmar que el mod supera a F2 por una única captura o por un único valor de FPS. Hay que comparar medianas, percentiles altos y picos repetidos. Una mejora solo cuenta si es reproducible y no degrada la imagen ni la estabilidad.
+
+## Cierre y archivos incompletos
+
+- Hacer una captura y cerrar inmediatamente el cliente; comprobar que el PNG queda completo o que se registra claramente que había trabajo pendiente.
+- Comprobar que no aparecen PNG de tamaño cero ni archivos abandonados tras un error de escritura.
+- Repetir con una carpeta de capturas sin permiso de escritura y comprobar que la imagen se libera y el contador vuelve a estar disponible.
 
 ## Datos que conviene registrar
 

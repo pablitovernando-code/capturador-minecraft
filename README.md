@@ -1,8 +1,8 @@
 # Capturador de Minecraft
 
-Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG sin pérdida y busca reducir al mínimo el trabajo que se añade al renderizado.
+Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de resolución completa y busca reducir el trabajo añadido al renderizado.
 
-> **Estado:** primera implementación en desarrollo. Las cuatro variantes compilan y el JAR se verifica automáticamente. Todavía faltan pruebas dentro del juego y mediciones en equipos reales.
+> **Estado:** los cuatro JAR se compilan y verifican automáticamente. El motor alternativo de 26.4.1 es experimental; todavía faltan pruebas dentro del juego y mediciones comparativas frente a F2.
 
 ## Versiones objetivo
 
@@ -15,12 +15,14 @@ Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG sin pérdida
 
 Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25.
 
-## Uso normal
+## Instalación y uso
 
-1. Instala el JAR correspondiente a tu versión de Minecraft.
-2. Inicia Minecraft con Fabric.
-3. Pulsa **F9** para solicitar una captura.
-4. Los archivos PNG se guardan en `screenshots/CapturadorMinecraft`, dentro de la carpeta del juego.
+1. Descarga el JAR que corresponde exactamente a tu versión de Minecraft.
+2. Instala Fabric Loader y la Fabric API de esa misma versión.
+3. Copia el JAR del mod en la carpeta `mods` de la instancia.
+4. Inicia Minecraft con Fabric.
+5. Pulsa **F9** para solicitar una captura.
+6. Los PNG se guardan en `screenshots/CapturadorMinecraft`, dentro de la carpeta del juego.
 
 La tecla se puede cambiar desde **Opciones → Controles → Asignación de teclas**.
 
@@ -36,15 +38,16 @@ También se ha añadido un **prototipo experimental opcional**, solo para Minecr
 
 Con F9, el prototipo intenta:
 
-- Reutilizar hasta dos búferes de lectura de GPU en vez de crear uno nuevo por captura.
+- Reutilizar hasta dos búferes de lectura de GPU.
 - Usar una valla de GPU consultada sin espera antes de leer el búfer.
-- Hacer una sola copia de memoria nativa hacia `NativeImage`, sin crear un `int[]` temporal.
+- Comprobar el formato, los permisos, el tamaño y el estado de los recursos antes de reutilizarlos.
+- Evitar crear un `int[]` temporal al copiar los píxeles a `NativeImage`.
 - Codificar y escribir el PNG en un hilo de trabajo.
 - Mantener un máximo de dos capturas pendientes y un presupuesto de hasta 96 MiB para los búferes de lectura.
 
 Si el backend, formato, tamaño o hilo no son compatibles, se recurre al capturador estable. Las solicitudes que excedan el límite se rechazan de forma controlada.
 
-**Este prototipo no está demostrado como más rápido que F2.** Reutilizar búferes puede reducir asignaciones y mejorar las ráfagas, pero la transferencia de píxeles desde la GPU sigue siendo necesaria. Hay que medir la captura, los tiempos de fotograma, la memoria y la calidad en Vulkan y OpenGL antes de promoverlo a motor predeterminado.
+**Este prototipo no está demostrado como más rápido que F2.** Reutilizar búferes puede reducir asignaciones, pero la transferencia de píxeles desde la GPU sigue siendo necesaria. Hay que medir la captura, los tiempos de fotograma, la memoria y la calidad en Vulkan y OpenGL antes de promoverlo a motor predeterminado.
 
 Las versiones 26.1, 26.2 y 26.3 continúan usando el motor estable.
 
@@ -55,6 +58,7 @@ Las versiones 26.1, 26.2 y 26.3 continúan usando el motor estable.
 - La escritura y codificación PNG se realizan en un hilo de trabajo independiente.
 - Hay un único trabajador de guardado y una cola limitada.
 - Cada imagen se libera después de guardarse o si se rechaza la solicitud.
+- Al cerrar el cliente, el trabajador deja de aceptar nuevas solicitudes y espera de forma limitada a que termine el guardado pendiente.
 
 ## Medición opcional
 
@@ -92,7 +96,7 @@ El JAR de cada versión aparece en `build/libs/`.
 
 ## Validación
 
-GitHub Actions compila cada variante y después inspecciona el JAR para comprobar metadatos de Fabric, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye.
+GitHub Actions compila cada variante y después inspecciona el JAR para comprobar metadatos de Fabric, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye. Los artefactos descargables excluyen los JAR de fuentes.
 
 Esta validación confirma la estructura del artefacto, pero no sustituye las pruebas dentro del juego.
 
@@ -103,8 +107,8 @@ Esta validación confirma la estructura del artefacto, pero no sustituye las pru
 - Comparación directa del impacto frente a F2.
 - Impacto en los tiempos de fotograma y uso de memoria.
 - Funcionamiento con Vulkan y OpenGL.
-- Interoperabilidad con Sodium, Iris y otros cambios gráficos.
+- Interoperabilidad con Sodium, Iris, cambios de resolución y recreación de dispositivos gráficos.
 
 ## Licencia
 
-El proyecto aún no ha seleccionado una licencia de distribución.
+Los metadatos de Fabric declaran `All-Rights-Reserved`. El repositorio no incluye una licencia de código abierto permisiva; no debe asumirse que el código puede redistribuirse o reutilizarse libremente.
