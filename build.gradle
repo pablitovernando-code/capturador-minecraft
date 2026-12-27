@@ -9,7 +9,8 @@ group = project.maven_group
  * Matriz de comprobación:
  * - Se compila cada parche soportado contra su Minecraft exacto.
  * - Los parches de una familia comparten Fabric API y adaptador.
- * - Solo el último parche de cada familia genera el JAR distribuible.
+ * - El parche base de cada familia genera el JAR distribuible para minimizar
+ *   referencias a APIs que solo existan en una actualización posterior.
  *
  * Familias:
  * 26.1.x -> Fabric API 0.155.5+26.1.2, adaptador 26.1
