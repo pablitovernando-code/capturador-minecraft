@@ -34,24 +34,23 @@ Para cada versión (26.1, 26.2, 26.3 y 26.4.1):
 - Directorio de capturas sin permisos de escritura: debe registrarse un error y liberarse la imagen.
 - Nombre de archivo repetido o ya existente: no debe sobrescribirse una captura previa.
 
+## Probar el motor experimental 26.4.1
+
+1. Arrancar Minecraft 26.4.1 con Fabric y añadir `-Dcapturador.motorExperimental=true` a los argumentos de la JVM.
+2. Comprobar en el registro que aparece "Motor experimental: activado".
+3. Entrar en un mundo con Vulkan y hacer capturas con F9. Después repetir con OpenGL.
+4. Confirmar que se guardan PNG completos y que no hay errores de formato, orientación o color.
+5. Cambiar la resolución mientras se juega y comprobar que la ruta alternativa estable se utiliza si todavía hay una transferencia anterior en curso.
+6. Probar capturas consecutivas y verificar que no se supera el límite de dos solicitudes pendientes ni el presupuesto de 96 MiB de búferes GPU.
+7. Repetir el mismo escenario con el argumento experimental desactivado para comparar el motor estable.
+
+El motor experimental no se activa en 26.1, 26.2 ni 26.3. No se debe distribuir como predeterminado hasta completar estas pruebas.
+
 ## Medir rendimiento
 
-Para una medición temporal, añadir `-Dcapturador.debugCapturas=true` a los argumentos de la JVM.
+Para una medición temporal del motor estable, añadir `-Dcapturador.debugCapturas=true` a los argumentos de la JVM.
 
-El registro separa:
-
-| Medición | Qué representa |
-| --- | --- |
-| Solicitud → imagen | Tiempo hasta que Minecraft entrega el NativeImage |
-| Espera de cola | Tiempo que la imagen espera al trabajador |
-| Escritura PNG | Tiempo de codificación y escritura del archivo |
-| Total | Tiempo desde F9 hasta finalizar el guardado |
-
-La primera medición no es exclusivamente tiempo de GPU; contiene también la planificación y la devolución de llamada del juego.
-
-## Comparación directa con la captura vanilla (F2)
-
-Esta es la prueba que permitirá decidir si una optimización merece quedarse:
+Para ambos motores:
 
 1. Usar la misma escena, resolución, distancia de renderizado, backend gráfico, ajustes y límite de FPS.
 2. Hacer una tanda de capturas con F2 y otra con F9, alternando el orden entre tandas.
@@ -61,10 +60,6 @@ Esta es la prueba que permitirá decidir si una optimización merece quedarse:
 6. Repetir la prueba con una ráfaga corta para comparar cuántas capturas completas puede guardar cada método sin bloqueos ni pérdida de solicitudes.
 
 No se debe afirmar que el mod supera a F2 por una única captura o por un único valor de FPS. Hay que comparar medianas, percentiles altos y picos repetidos. Una mejora solo cuenta si es reproducible y no degrada la imagen ni la estabilidad.
-
-## Compatibilidad gráfica
-
-Repetir las pruebas con las configuraciones gráficas disponibles para cada versión. En particular, probar las combinaciones compatibles con Sodium, Iris y cualquier backend gráfico alternativo que ofrezca la versión de Minecraft.
 
 ## Datos que conviene registrar
 

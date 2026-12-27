@@ -15,7 +15,7 @@ Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG sin pérdida
 
 Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25.
 
-## Uso actual
+## Uso normal
 
 1. Instala el JAR correspondiente a tu versión de Minecraft.
 2. Inicia Minecraft con Fabric.
@@ -24,42 +24,47 @@ Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT 
 
 La tecla se puede cambiar desde **Opciones → Controles → Asignación de teclas**.
 
-## Diseño de la captura actual
+## Dos motores para 26.4.1
+
+El motor normal sigue siendo el predeterminado: usa la captura de Minecraft y guarda el PNG en un hilo de trabajo.
+
+También se ha añadido un **prototipo experimental opcional**, solo para Minecraft 26.4.1. Para activarlo, añade este argumento a la JVM:
+
+```text
+-Dcapturador.motorExperimental=true
+```
+
+Con F9, el prototipo intenta:
+
+- Reutilizar hasta dos búferes de lectura de GPU en vez de crear uno nuevo por captura.
+- Usar una valla de GPU consultada sin espera antes de leer el búfer.
+- Hacer una sola copia de memoria nativa hacia `NativeImage`, sin crear un `int[]` temporal.
+- Codificar y escribir el PNG en un hilo de trabajo.
+- Mantener un máximo de dos capturas pendientes y un presupuesto de hasta 96 MiB para los búferes de lectura.
+
+Si el backend, formato, tamaño o hilo no son compatibles, se recurre al capturador estable. Las solicitudes que excedan el límite se rechazan de forma controlada.
+
+**Este prototipo no está demostrado como más rápido que F2.** Reutilizar búferes puede reducir asignaciones y mejorar las ráfagas, pero la transferencia de píxeles desde la GPU sigue siendo necesaria. Hay que medir la captura, los tiempos de fotograma, la memoria y la calidad en Vulkan y OpenGL antes de promoverlo a motor predeterminado.
+
+Las versiones 26.1, 26.2 y 26.3 continúan usando el motor estable.
+
+## Diseño de la captura estable
 
 - Se utiliza la API de captura de Minecraft para leer el objetivo gráfico principal.
 - No se cambia la resolución ni se aplica reescalado o compresión con pérdida.
-- No se copia la imagen a un array Java para después volver a copiarla a otra imagen.
 - La escritura y codificación PNG se realizan en un hilo de trabajo independiente.
-- Hay un único trabajador de guardado y una cola limitada a dos capturas pendientes.
+- Hay un único trabajador de guardado y una cola limitada.
 - Cada imagen se libera después de guardarse o si se rechaza la solicitud.
-- Las mediciones detalladas están desactivadas por defecto.
-
-Minecraft dispone de su propia ruta de lectura de pantalla a través de su backend gráfico. El mod la reutiliza en vez de implementar otro lector OpenGL/Vulkan que podría introducir incompatibilidades o sincronizaciones adicionales.
-
-## Objetivo: superar la captura de Minecraft
-
-La implementación actual es una base estable para comparar, **no una versión que ya haya demostrado ser más rápida que F2**. La lectura de GPU de Minecraft ya dispone de una ruta con búferes y callbacks; repetirla sin más no supondría una mejora demostrable.
-
-La siguiente optimización debe centrarse en reutilizar recursos de captura, reducir asignaciones y mejorar el procesamiento PNG, especialmente durante ráfagas de capturas. No se aceptará un cambio que aumente los bloqueos, el uso de memoria o altere los píxeles de la imagen sin una razón explícita.
-
-Consulta [la estrategia de rendimiento](docs/ESTRATEGIA_RENDIMIENTO.md) para ver el análisis técnico y los criterios de comparación.
 
 ## Medición opcional
 
-Para medir las fases de cada captura, añade este argumento a la JVM:
+Para medir las fases del motor estable, añade este argumento a la JVM:
 
 ```text
 -Dcapturador.debugCapturas=true
 ```
 
-El registro mostrará:
-
-- Tiempo desde la solicitud hasta que Minecraft entrega la imagen.
-- Tiempo que la imagen espera en la cola del trabajador.
-- Tiempo de escritura PNG.
-- Tiempo total desde F9 hasta el final del guardado.
-
-Las mediciones se generan únicamente cuando se activa esta propiedad. No se debe interpretar el tiempo solicitud→imagen como una medición pura de GPU: también incluye la planificación y la devolución de llamada de Minecraft.
+El registro separa el tiempo desde la solicitud hasta que Minecraft entrega la imagen, la espera de cola, la escritura PNG y el tiempo total. La primera medición no es exclusivamente tiempo de GPU: también incluye planificación y callback.
 
 ## Arquitectura multiversión
 
@@ -87,12 +92,7 @@ El JAR de cada versión aparece en `build/libs/`.
 
 ## Validación
 
-GitHub Actions compila cada variante y después inspecciona el JAR para comprobar:
-
-- Metadatos de Fabric y dependencia de Minecraft.
-- Punto de entrada del cliente.
-- Motor de capturas y adaptador gráfico.
-- Traducción al español.
+GitHub Actions compila cada variante y después inspecciona el JAR para comprobar metadatos de Fabric, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye.
 
 Esta validación confirma la estructura del artefacto, pero no sustituye las pruebas dentro del juego.
 
@@ -102,7 +102,7 @@ Esta validación confirma la estructura del artefacto, pero no sustituye las pru
 - Resolución, orientación, color y nitidez del PNG.
 - Comparación directa del impacto frente a F2.
 - Impacto en los tiempos de fotograma y uso de memoria.
-- Funcionamiento con las distintas opciones gráficas de cada versión.
+- Funcionamiento con Vulkan y OpenGL.
 - Interoperabilidad con Sodium, Iris y otros cambios gráficos.
 
 ## Licencia

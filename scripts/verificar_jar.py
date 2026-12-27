@@ -22,6 +22,9 @@ CLASES_REQUERIDAS = {
     "es/roy/capturadorminecraft/ServicioCapturas.class",
     "es/roy/capturadorminecraft/AdaptadorRenderPrincipal.class",
 }
+CLASE_EXPERIMENTAL = (
+    "es/roy/capturadorminecraft/MotorCapturaExperimental.class"
+)
 RECURSO_TRADUCCION = "assets/capturador_minecraft/lang/es_es.json"
 
 
@@ -88,6 +91,9 @@ def verificar(version: str, directorio: Path) -> Path:
                 + ", ".join(sorted(faltantes))
             )
 
+        if version == "26.4.1" and CLASE_EXPERIMENTAL not in nombres:
+            raise RuntimeError("Falta el motor experimental de Minecraft 26.4.1.")
+
         if RECURSO_TRADUCCION not in nombres:
             raise RuntimeError("Falta la traducción española del mod.")
 
@@ -102,12 +108,20 @@ def main() -> int:
 
     try:
         jar_path = verificar(args.version, args.directorio)
-    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError) as error:
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        zipfile.BadZipFile,
+        json.JSONDecodeError,
+    ) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
     print(f"JAR verificado para Minecraft {args.version}: {jar_path.name}")
-    print("Metadatos, punto de entrada, motor, adaptador y traducción: correctos.")
+    print("Metadatos, punto de entrada, motores y traducción: correctos.")
+    if args.version == "26.4.1":
+        print("Motor experimental de 26.4.1: presente.")
     return 0
 
 
