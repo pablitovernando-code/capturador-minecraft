@@ -1,8 +1,8 @@
 # Capturador de Minecraft
 
-Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de la imagen renderizada por Minecraft, sin escalado ni filtros, y traslada el guardado del archivo a un hilo de trabajo.
+Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG sin pérdida y busca reducir al mínimo el trabajo que se añade al renderizado.
 
-> **Estado:** primera implementación de captura en desarrollo. Las cuatro compilaciones de CI pasan; todavía faltan pruebas dentro del juego y con diferentes sistemas gráficos.
+> **Estado:** primera implementación en desarrollo. Las cuatro variantes compilan y el JAR se verifica automáticamente. Todavía faltan pruebas dentro del juego y mediciones en equipos reales.
 
 ## Versiones objetivo
 
@@ -17,7 +17,7 @@ Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT 
 
 ## Uso actual
 
-1. Instala el JAR que corresponda a tu versión de Minecraft.
+1. Instala el JAR correspondiente a tu versión de Minecraft.
 2. Inicia Minecraft con Fabric.
 3. Pulsa **F9** para solicitar una captura.
 4. Los archivos PNG se guardan en `screenshots/CapturadorMinecraft`, dentro de la carpeta del juego.
@@ -26,16 +26,34 @@ La tecla se puede cambiar desde **Opciones → Controles → Asignación de tecl
 
 ## Diseño de la captura
 
-- Se utiliza la API de captura de Minecraft para leer el objetivo gráfico principal, en lugar de hacer llamadas directas a OpenGL.
+- Se utiliza la API de captura de Minecraft para leer el objetivo gráfico principal.
 - No se cambia la resolución ni se aplica reescalado o compresión con pérdida.
-- La escritura del PNG se realiza fuera del hilo de renderizado.
-- Hay un único trabajador de guardado y una cola limitada.
-- Se limita a dos el número de capturas pendientes: una puede estar escribiéndose y otra esperando. Así se reduce la memoria ocupada por imágenes grandes.
+- No se copia la imagen a un array Java para después volver a copiarla a otra imagen.
+- La escritura y codificación PNG se realizan en un hilo de trabajo independiente.
+- Hay un único trabajador de guardado y una cola limitada a dos capturas pendientes.
 - Cada imagen se libera después de guardarse o si se rechaza la solicitud.
+- Las mediciones detalladas están desactivadas por defecto.
+
+Minecraft dispone de su propia ruta de lectura de pantalla a través de su backend gráfico. El mod la reutiliza en vez de implementar otro lector OpenGL/Vulkan que podría introducir incompatibilidades o sincronizaciones adicionales.
+
+## Medición opcional
+
+Para medir las fases de cada captura, añade este argumento a la JVM:
+
+```text
+-Dcapturador.debugCapturas=true
+```
+
+El registro mostrará:
+
+- Tiempo desde la solicitud hasta que Minecraft entrega la imagen.
+- Tiempo que la imagen espera en la cola del trabajador.
+- Tiempo de escritura PNG.
+- Tiempo total desde F9 hasta el final del guardado.
+
+Las mediciones se generan únicamente cuando se activa esta propiedad. No se debe interpretar el tiempo solicitud→imagen como una medición pura de GPU: también incluye la planificación y la devolución de llamada de Minecraft.
 
 ## Arquitectura multiversión
-
-El repositorio mantiene un motor compartido y adaptadores pequeños para las diferencias de Minecraft:
 
 | Versión | Acceso al objetivo principal |
 | --- | --- |
@@ -59,15 +77,24 @@ gradle build -PtargetMinecraft=26.4.1
 
 El JAR de cada versión aparece en `build/libs/`.
 
+## Validación
+
+GitHub Actions compila cada variante y después inspecciona el JAR para comprobar:
+
+- Metadatos de Fabric y dependencia de Minecraft.
+- Punto de entrada del cliente.
+- Motor de capturas y adaptador gráfico.
+- Traducción al español.
+
+Esta validación confirma la estructura del artefacto, pero no sustituye las pruebas dentro del juego.
+
 ## Pruebas pendientes
 
-Una compilación correcta no demuestra que la captura funcione correctamente en el juego. Hay que probar:
-
-- Inicio del mod y registro de F9.
 - Capturas en el menú, en un mundo y con interfaces abiertas.
 - Resolución, orientación, color y nitidez del PNG.
 - Impacto en los tiempos de fotograma y uso de memoria.
-- Funcionamiento con OpenGL, Vulkan cuando corresponda, Sodium, Iris y otros cambios gráficos.
+- Funcionamiento con las distintas opciones gráficas de cada versión.
+- Interoperabilidad con Sodium, Iris y otros cambios gráficos.
 
 ## Licencia
 

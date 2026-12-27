@@ -40,6 +40,9 @@ jobs:
       - name: Compilar Minecraft ${{ matrix.minecraft }}
         run: gradle --no-daemon clean build -PtargetMinecraft=${{ matrix.minecraft }}
 
+      - name: Verificar el contenido del JAR
+        run: python3 scripts/verificar_jar.py --version "${{ matrix.minecraft }}" --directorio build/libs
+
       - name: Guardar el JAR compilado
         uses: actions/upload-artifact@v7
         with:

@@ -18,15 +18,17 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Gestiona las solicitudes de captura y el guardado PNG.
  *
- * Minecraft realiza la lectura del objetivo gráfico mediante su propia API
- * de captura. La codificación y escritura del archivo se trasladan a un
- * único hilo de trabajo para no hacer E/S de disco durante el renderizado.
+ * Minecraft realiza la lectura gráfica mediante su propia API. El mod no
+ * implementa un segundo sistema de lectura de GPU ni copia los píxeles a
+ * arrays Java. La codificación PNG y la escritura de disco se ejecutan en
+ * un único hilo de trabajo.
  */
 public final class ServicioCapturas {
     private static final Logger LOGGER =
@@ -36,13 +38,21 @@ public final class ServicioCapturas {
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT);
 
     /*
-     * Una imagen puede ocupar bastantes megabytes. Limitamos las capturas
-     * pendientes para evitar que una ráfaga de pulsaciones acumule demasiada
-     * memoria si el disco o la codificación PNG van más lentos que el juego.
+     * Se permite una captura escribiéndose y otra esperando. Como una imagen
+     * RGBA ocupa aproximadamente 4 bytes por píxel, la cola se mantiene
+     * deliberadamente pequeña para limitar los picos de memoria.
      */
     private static final int MAX_CAPTURAS_PENDIENTES = 2;
     private static final AtomicInteger CAPTURAS_PENDIENTES = new AtomicInteger();
     private static final AtomicLong SECUENCIA_ARCHIVOS = new AtomicLong();
+
+    /*
+     * Las mediciones están desactivadas por defecto. Se pueden activar
+     * temporalmente con -Dcapturador.debugCapturas=true en los argumentos
+     * de la JVM para registrar latencia de captura, espera de cola y guardado.
+     */
+    private static final boolean MEDIR_RENDIMIENTO =
+            Boolean.getBoolean("capturador.debugCapturas");
 
     private static final ThreadPoolExecutor ESCRITOR_PNG =
             new ThreadPoolExecutor(
@@ -63,19 +73,44 @@ public final class ServicioCapturas {
     }
 
     /**
-     * Solicita una captura del fotograma actual.
-     * Debe invocarse desde el hilo del cliente/renderizado.
+     * Una reserva por captura. El indicador evita liberar dos veces la plaza
+     * si se produce un error mientras el callback ya está entregando la imagen.
+     */
+    private static final class Solicitud {
+        private final long inicioNanos;
+        private final AtomicBoolean liberada = new AtomicBoolean();
+
+        private Solicitud(long inicioNanos) {
+            this.inicioNanos = inicioNanos;
+        }
+
+        private void liberar() {
+            if (liberada.compareAndSet(false, true)) {
+                CAPTURAS_PENDIENTES.decrementAndGet();
+            }
+        }
+    }
+
+    /**
+     * Solicita una captura del fotograma principal.
+     * Debe invocarse desde el hilo del cliente.
      */
     public static void solicitarCaptura(Minecraft cliente) {
         if (!reservarPlaza()) {
-            LOGGER.warn("Captura omitida: ya hay demasiadas capturas pendientes.");
+            LOGGER.warn("Captura omitida: ya hay dos capturas pendientes.");
             return;
         }
+
+        Solicitud solicitud = new Solicitud(
+                MEDIR_RENDIMIENTO ? System.nanoTime() : 0L
+        );
 
         try {
             RenderTarget objetivo = AdaptadorRenderPrincipal.obtener(cliente);
             if (objetivo == null) {
-                throw new IllegalStateException("El objetivo principal de renderizado no está disponible.");
+                throw new IllegalStateException(
+                        "El objetivo principal de renderizado no está disponible."
+                );
             }
 
             Path directorio = cliente.gameDirectory.toPath()
@@ -83,15 +118,15 @@ public final class ServicioCapturas {
                     .resolve("CapturadorMinecraft");
 
             /*
-             * Esta API de Minecraft obtiene el NativeImage sin que el mod
-             * tenga que leer píxeles mediante llamadas directas a OpenGL.
-             * No aplicamos escalado ni filtros: se conserva el tamaño nativo.
+             * Se utiliza la lectura de pantalla de Minecraft para conservar
+             * el comportamiento de su backend gráfico. El NativeImage se
+             * entrega al trabajador únicamente cuando el callback lo recibe.
              */
             Screenshot.takeScreenshot(objetivo, imagen ->
-                    enviarAlEscritor(imagen, directorio)
+                    enviarAlEscritor(imagen, directorio, solicitud)
             );
         } catch (RuntimeException error) {
-            CAPTURAS_PENDIENTES.decrementAndGet();
+            solicitud.liberar();
             LOGGER.error("No se pudo iniciar la captura de pantalla.", error);
         }
     }
@@ -109,34 +144,65 @@ public final class ServicioCapturas {
         }
     }
 
-    private static void enviarAlEscritor(NativeImage imagen, Path directorio) {
+    private static void enviarAlEscritor(
+            NativeImage imagen,
+            Path directorio,
+            Solicitud solicitud
+    ) {
         if (imagen == null) {
-            CAPTURAS_PENDIENTES.decrementAndGet();
+            solicitud.liberar();
             LOGGER.error("Minecraft devolvió una imagen de captura vacía.");
             return;
         }
 
+        long imagenDisponibleNanos =
+                MEDIR_RENDIMIENTO ? System.nanoTime() : 0L;
+
         try {
-            ESCRITOR_PNG.execute(() -> guardarImagen(imagen, directorio));
+            ESCRITOR_PNG.execute(() ->
+                    guardarImagen(imagen, directorio, solicitud, imagenDisponibleNanos)
+            );
         } catch (RejectedExecutionException error) {
             cerrarImagen(imagen);
-            CAPTURAS_PENDIENTES.decrementAndGet();
+            solicitud.liberar();
             LOGGER.warn("Captura omitida: la cola de guardado está llena.");
         }
     }
 
-    private static void guardarImagen(NativeImage imagen, Path directorio) {
+    private static void guardarImagen(
+            NativeImage imagen,
+            Path directorio,
+            Solicitud solicitud,
+            long imagenDisponibleNanos
+    ) {
         Path archivo = null;
+        int ancho = 0;
+        int alto = 0;
+        long inicioEscrituraNanos =
+                MEDIR_RENDIMIENTO ? System.nanoTime() : 0L;
 
         try {
+            ancho = imagen.getWidth();
+            alto = imagen.getHeight();
+
             archivo = crearArchivoUnico(directorio);
             imagen.writeToFile(archivo);
-            LOGGER.info(
-                    "Captura guardada: {} ({} × {})",
-                    archivo,
-                    imagen.getWidth(),
-                    imagen.getHeight()
-            );
+
+            if (MEDIR_RENDIMIENTO) {
+                long finEscrituraNanos = System.nanoTime();
+                LOGGER.info(
+                        "Medición de captura: {} × {}; lectura hasta imagen={} ms; " +
+                        "espera de cola={} ms; escritura PNG={} ms; total={} ms.",
+                        ancho,
+                        alto,
+                        milisegundos(imagenDisponibleNanos - solicitud.inicioNanos),
+                        milisegundos(inicioEscrituraNanos - imagenDisponibleNanos),
+                        milisegundos(finEscrituraNanos - inicioEscrituraNanos),
+                        milisegundos(finEscrituraNanos - solicitud.inicioNanos)
+                );
+            } else {
+                LOGGER.debug("Captura guardada: {} ({} × {}).", archivo, ancho, alto);
+            }
         } catch (IOException | RuntimeException error) {
             if (archivo != null) {
                 try {
@@ -149,8 +215,12 @@ public final class ServicioCapturas {
             LOGGER.error("No se pudo guardar la captura PNG.", error);
         } finally {
             cerrarImagen(imagen);
-            CAPTURAS_PENDIENTES.decrementAndGet();
+            solicitud.liberar();
         }
+    }
+
+    private static double milisegundos(long nanosegundos) {
+        return nanosegundos / 1_000_000.0;
     }
 
     private static Path crearArchivoUnico(Path directorio) throws IOException {
