@@ -1,14 +1,14 @@
 package es.roy.capturadorminecraft;
 
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.buffers.GpuFence;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.TexelFormat;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.GpuFormat;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
@@ -116,7 +116,7 @@ public final class MotorCapturaExperimental {
 
         if (textura == null
                 || textura.isClosed()
-                || textura.getFormat() != TexelFormat.RGBA8_UNORM) {
+                || textura.getFormat() != GpuFormat.RGBA8_UNORM) {
             LOGGER.warn("Formato de textura no compatible con el prototipo; se usará la captura estable.");
             ServicioCapturas.solicitarCaptura(cliente);
             return;
@@ -233,7 +233,7 @@ public final class MotorCapturaExperimental {
             try {
                 imagen = new NativeImage(ranura.ancho, ranura.alto, false);
 
-                try (GpuBufferSlice.Mapped mapeado = ranura.buffer.map(true, false)) {
+                try (GpuBufferSlice.MappedView mapeado = ranura.buffer.map(true, false)) {
                     ByteBuffer origen = mapeado.data().slice();
                     if ((long) origen.remaining() < (long) ranura.ancho * ranura.alto * 4L) {
                         throw new IllegalStateException(
