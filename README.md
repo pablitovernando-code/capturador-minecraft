@@ -24,7 +24,7 @@ Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT 
 
 La tecla se puede cambiar desde **Opciones → Controles → Asignación de teclas**.
 
-## Diseño de la captura
+## Diseño de la captura actual
 
 - Se utiliza la API de captura de Minecraft para leer el objetivo gráfico principal.
 - No se cambia la resolución ni se aplica reescalado o compresión con pérdida.
@@ -35,6 +35,14 @@ La tecla se puede cambiar desde **Opciones → Controles → Asignación de tecl
 - Las mediciones detalladas están desactivadas por defecto.
 
 Minecraft dispone de su propia ruta de lectura de pantalla a través de su backend gráfico. El mod la reutiliza en vez de implementar otro lector OpenGL/Vulkan que podría introducir incompatibilidades o sincronizaciones adicionales.
+
+## Objetivo: superar la captura de Minecraft
+
+La implementación actual es una base estable para comparar, **no una versión que ya haya demostrado ser más rápida que F2**. La lectura de GPU de Minecraft ya dispone de una ruta con búferes y callbacks; repetirla sin más no supondría una mejora demostrable.
+
+La siguiente optimización debe centrarse en reutilizar recursos de captura, reducir asignaciones y mejorar el procesamiento PNG, especialmente durante ráfagas de capturas. No se aceptará un cambio que aumente los bloqueos, el uso de memoria o altere los píxeles de la imagen sin una razón explícita.
+
+Consulta [la estrategia de rendimiento](docs/ESTRATEGIA_RENDIMIENTO.md) para ver el análisis técnico y los criterios de comparación.
 
 ## Medición opcional
 
@@ -92,6 +100,7 @@ Esta validación confirma la estructura del artefacto, pero no sustituye las pru
 
 - Capturas en el menú, en un mundo y con interfaces abiertas.
 - Resolución, orientación, color y nitidez del PNG.
+- Comparación directa del impacto frente a F2.
 - Impacto en los tiempos de fotograma y uso de memoria.
 - Funcionamiento con las distintas opciones gráficas de cada versión.
 - Interoperabilidad con Sodium, Iris y otros cambios gráficos.

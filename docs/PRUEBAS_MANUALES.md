@@ -49,7 +49,18 @@ El registro separa:
 
 La primera medición no es exclusivamente tiempo de GPU; contiene también la planificación y la devolución de llamada del juego.
 
-Para comparar el impacto, usar la misma escena, resolución, backend gráfico, distancia de renderizado y límite de FPS. Registrar varios fotogramas antes y después de capturar. Repetir varias veces y comparar medianas y picos, no una sola lectura.
+## Comparación directa con la captura vanilla (F2)
+
+Esta es la prueba que permitirá decidir si una optimización merece quedarse:
+
+1. Usar la misma escena, resolución, distancia de renderizado, backend gráfico, ajustes y límite de FPS.
+2. Hacer una tanda de capturas con F2 y otra con F9, alternando el orden entre tandas.
+3. Repetir al menos 20 veces por método, dejando que el juego se estabilice entre tandas.
+4. Comparar los tiempos de fotograma antes, durante y después de cada captura; registrar también CPU, memoria y tiempo hasta que el archivo queda disponible.
+5. Comparar las imágenes por sus píxeles, no por el hash del PNG, porque el archivo puede contener diferencias de codificación sin que cambie la imagen.
+6. Repetir la prueba con una ráfaga corta para comparar cuántas capturas completas puede guardar cada método sin bloqueos ni pérdida de solicitudes.
+
+No se debe afirmar que el mod supera a F2 por una única captura o por un único valor de FPS. Hay que comparar medianas, percentiles altos y picos repetidos. Una mejora solo cuenta si es reproducible y no degrada la imagen ni la estabilidad.
 
 ## Compatibilidad gráfica
 
@@ -62,6 +73,7 @@ Repetir las pruebas con las configuraciones gráficas disponibles para cada vers
 | Resolución | Ancho y alto del PNG |
 | Calidad | Nitidez, colores y ausencia de artefactos |
 | Tiempo de fotograma | Diferencia durante la captura |
+| Latencia | Tiempo desde la solicitud hasta la imagen y el archivo |
 | Memoria | Pico temporal y memoria tras guardar |
 | CPU | Uso durante la codificación PNG |
 | Estabilidad | Sin bloqueos ni errores repetidos |
