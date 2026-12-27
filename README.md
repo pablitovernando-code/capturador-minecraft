@@ -8,12 +8,12 @@ Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de resoluci�
 
 | JAR | Versiones cubiertas | Minecraft usado en CI para compilar el JAR | Fabric API incluida como dependencia |
 | --- | --- | --- | --- |
-| `capturador-minecraft-26.1.x` | 26.1, 26.1.1 y 26.1.2 | 26.1.2 | 0.155.5+26.1.2 |
+| `capturador-minecraft-26.1.x` | 26.1, 26.1.1 y 26.1.2 | 26.1 | 0.155.5+26.1.2 |
 | `capturador-minecraft-26.2` | 26.2 | 26.2 | 0.161.2+26.2 |
 | `capturador-minecraft-26.3` | 26.3 | 26.3 | 0.170.0+26.3 |
-| `capturador-minecraft-26.4.x` | 26.4 y 26.4.1 | 26.4.1 | 0.170.1+26.4.1 |
+| `capturador-minecraft-26.4.x` | 26.4 y 26.4.1 | 26.4 | 0.170.1+26.4.1 |
 
-Las familias 26.1.x y 26.4.x reutilizan un solo adaptador porque las APIs necesarias para este mod compilan contra todos los parches de su familia. La CI vuelve a compilar el código contra **cada versión exacta**, no solo contra el último parche. Los JAR distribuibles se generan desde 26.1.2 y 26.4.1, respectivamente.
+Las familias 26.1.x y 26.4.x reutilizan un solo adaptador porque las APIs necesarias para este mod compilan contra todos los parches de su familia. La CI vuelve a compilar el código contra **cada versión exacta**. Para reducir el riesgo de usar una API añadida en un parche posterior, los JAR distribuibles se generan desde el primer parche de cada familia (26.1 y 26.4); los parches posteriores se compilan también como pruebas de compatibilidad.
 
 La dependencia de Minecraft usa el rango de la familia (`~26.1`, `~26.2`, `~26.3` o `~26.4`). Fabric API debe ser la versión indicada en la tabla.
 
@@ -90,7 +90,7 @@ gradle clean build -PtargetMinecraft=26.4
 gradle clean build -PtargetMinecraft=26.4.1
 ```
 
-El nombre del JAR identifica la familia compatible. Para generar el JAR distribuible de una familia se usa el último parche de esa familia: 26.1.2, 26.2, 26.3 o 26.4.1.
+El nombre del JAR identifica la familia compatible. Para generar el JAR distribuible de una familia se usa su parche base: 26.1, 26.2, 26.3 o 26.4.
 
 ## Validación
 
