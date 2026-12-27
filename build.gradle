@@ -69,15 +69,17 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${versionFabricApi}"
 }
 
+def versionDelMod = project.version.toString()
+def propiedadesMetadatos = [
+    version: versionDelMod,
+    minecraft_dependency: requisitoMinecraft
+]
+
 processResources {
-    inputs.property "version", project.version
-    inputs.property "minecraft_dependency", requisitoMinecraft
+    inputs.properties(propiedadesMetadatos)
 
     filesMatching("fabric.mod.json") {
-        expand(
-            version: project.version,
-            minecraft_dependency: requisitoMinecraft
-        )
+        expand(propiedadesMetadatos)
     }
 }
 
