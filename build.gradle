@@ -60,6 +60,7 @@ loom {
 
 // Cada versión compila únicamente su pequeño adaptador de entrada.
 sourceSets.client.java.setSrcDirs([
+    "src/client/java",
     "src/versions/${versionObjetivo}/client/java"
 ])
 
