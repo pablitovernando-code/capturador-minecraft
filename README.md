@@ -1,37 +1,54 @@
 # Capturador de Minecraft
 
-Mod de cliente para Minecraft Java con Fabric. El objetivo es realizar capturas PNG sin pérdida de calidad y con el menor impacto posible en el rendimiento.
+Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de la imagen renderizada por Minecraft, sin escalado ni filtros, y traslada el guardado del archivo a un hilo de trabajo.
 
-> **Estado:** base multiversión en desarrollo. La captura real todavía no está implementada.
+> **Estado:** primera implementación de captura en desarrollo. Las cuatro compilaciones de CI pasan; todavía faltan pruebas dentro del juego y con diferentes sistemas gráficos.
 
 ## Versiones objetivo
 
-| Minecraft | Fabric API de compilación | Adaptador de entrada |
+| Minecraft | Fabric API de compilación | Teclado |
 | --- | --- | --- |
 | 26.1 | 0.145.1+26.1 | `KEYSYM` |
 | 26.2 | 0.161.2+26.2 | `KEYSYM` |
 | 26.3 | 0.170.0+26.3 | `KEYBOARD` |
 | 26.4.1 | 0.170.1+26.4.1 | `KEYBOARD` |
 
-Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25, siguiendo las plantillas oficiales de Fabric consultadas para cada rama.
+Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25.
 
-## Cómo funciona la compatibilidad
+## Uso actual
 
-No intentamos forzar un único JAR para cuatro versiones distintas. El repositorio mantiene:
+1. Instala el JAR que corresponda a tu versión de Minecraft.
+2. Inicia Minecraft con Fabric.
+3. Pulsa **F9** para solicitar una captura.
+4. Los archivos PNG se guardan en `screenshots/CapturadorMinecraft`, dentro de la carpeta del juego.
 
-- Un único proyecto y una sola base de código común.
-- Un adaptador pequeño para las API que cambian entre versiones.
-- Una compilación independiente por versión de Minecraft.
-- Un JAR con el número de versión en su nombre.
-- Una matriz de GitHub Actions que comprueba las cuatro compilaciones.
+La tecla se puede cambiar desde **Opciones → Controles → Asignación de teclas**.
 
-El código común del motor de captura se añadirá en los siguientes pasos. Los adaptadores deben limitarse a conectar las diferencias de la versión; no deben duplicar el motor.
+## Diseño de la captura
+
+- Se utiliza la API de captura de Minecraft para leer el objetivo gráfico principal, en lugar de hacer llamadas directas a OpenGL.
+- No se cambia la resolución ni se aplica reescalado o compresión con pérdida.
+- La escritura del PNG se realiza fuera del hilo de renderizado.
+- Hay un único trabajador de guardado y una cola limitada.
+- Se limita a tres el número de capturas pendientes para evitar una acumulación excesiva de imágenes en memoria.
+- Cada imagen se libera después de guardarse o si se rechaza la solicitud.
+
+## Arquitectura multiversión
+
+El repositorio mantiene un motor compartido y adaptadores pequeños para las diferencias de Minecraft:
+
+| Versión | Acceso al objetivo principal |
+| --- | --- |
+| 26.1 | `Minecraft.getMainRenderTarget()` |
+| 26.2 | `Minecraft.gameRenderer.mainRenderTarget()` |
+| 26.3 | `Minecraft.gameRenderer.mainRenderTarget()` |
+| 26.4.1 | `Minecraft.gameRenderer.mainRenderTarget()` |
+
+También se aíslan las diferencias de entrada de teclado. Cada versión se compila por separado y genera su propio JAR.
 
 ## Compilar localmente
 
 Necesitas Java 25 y Gradle 9.9.4.
-
-Desde la raíz del proyecto, ejecuta uno de estos comandos:
 
 ```bash
 gradle build -PtargetMinecraft=26.1
@@ -42,30 +59,16 @@ gradle build -PtargetMinecraft=26.4.1
 
 El JAR de cada versión aparece en `build/libs/`.
 
-La versión predeterminada es 26.4.1:
+## Pruebas pendientes
 
-```bash
-gradle build
-```
+Una compilación correcta no demuestra que la captura funcione correctamente en el juego. Hay que probar:
 
-## Objetivos del motor de capturas
+- Inicio del mod y registro de F9.
+- Capturas en el menú, en un mundo y con interfaces abiertas.
+- Resolución, orientación, color y nitidez del PNG.
+- Impacto en los tiempos de fotograma y uso de memoria.
+- Funcionamiento con OpenGL, Vulkan cuando corresponda, Sodium, Iris y otros cambios gráficos.
 
-- Guardar PNG sin pérdida.
-- Conservar los píxeles y la resolución del fotograma capturado.
-- Evitar trabajo pesado en el hilo de renderizado.
-- Trasladar la codificación y escritura a un trabajador cuando sea seguro.
-- Limitar las copias de memoria y el uso de RAM.
-- Evitar depender directamente de OpenGL para que el diseño pueda convivir con distintos backends gráficos.
-- Probar la interoperabilidad con Sodium, Iris y otras modificaciones gráficas.
+## Licencia
 
-## Validación
-
-Una compilación correcta demuestra que el código compila contra las dependencias de esa versión. No demuestra por sí sola que el mod funcione en el juego. Cada JAR deberá probarse en su versión correspondiente antes de marcarse como compatible.
-
-## Desarrollo
-
-1. Mantener la matriz multiversión compilable.
-2. Implementar una interfaz común de captura.
-3. Crear adaptadores gráficos según las APIs reales de cada Minecraft.
-4. Implementar la codificación PNG y la escritura asíncrona.
-5. Medir tiempos de fotograma, memoria y compatibilidad en juego.
+El proyecto aún no ha seleccionado una licencia de distribución.
