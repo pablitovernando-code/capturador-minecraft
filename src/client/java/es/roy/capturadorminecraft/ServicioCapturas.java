@@ -37,20 +37,11 @@ public final class ServicioCapturas {
     private static final DateTimeFormatter FORMATO_FECHA =
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT);
 
-    /*
-     * Se permite una captura escribiéndose y otra esperando. Como una imagen
-     * RGBA ocupa aproximadamente 4 bytes por píxel, la cola se mantiene
-     * deliberadamente pequeña para limitar los picos de memoria.
-     */
     private static final int MAX_CAPTURAS_PENDIENTES = 2;
     private static final AtomicInteger CAPTURAS_PENDIENTES = new AtomicInteger();
     private static final AtomicLong SECUENCIA_ARCHIVOS = new AtomicLong();
+    private static final AtomicBoolean CERRANDO = new AtomicBoolean();
 
-    /*
-     * Las mediciones están desactivadas por defecto. Se pueden activar
-     * temporalmente con -Dcapturador.debugCapturas=true en los argumentos
-     * de la JVM para registrar latencia de captura, espera de cola y guardado.
-     */
     private static final boolean MEDIR_RENDIMIENTO =
             Boolean.getBoolean("capturador.debugCapturas");
 
@@ -72,10 +63,6 @@ public final class ServicioCapturas {
     private ServicioCapturas() {
     }
 
-    /**
-     * Una reserva por captura. El indicador evita liberar dos veces la plaza
-     * si se produce un error mientras el callback ya está entregando la imagen.
-     */
     private static final class Solicitud {
         private final long inicioNanos;
         private final AtomicBoolean liberada = new AtomicBoolean();
@@ -91,11 +78,12 @@ public final class ServicioCapturas {
         }
     }
 
-    /**
-     * Solicita una captura del fotograma principal.
-     * Debe invocarse desde el hilo del cliente.
-     */
+    /** Debe invocarse desde el hilo del cliente. */
     public static void solicitarCaptura(Minecraft cliente) {
+        if (CERRANDO.get()) {
+            return;
+        }
+
         if (!reservarPlaza()) {
             LOGGER.warn("Captura omitida: ya hay dos capturas pendientes.");
             return;
@@ -117,11 +105,6 @@ public final class ServicioCapturas {
                     .resolve("screenshots")
                     .resolve("CapturadorMinecraft");
 
-            /*
-             * Se utiliza la lectura de pantalla de Minecraft para conservar
-             * el comportamiento de su backend gráfico. El NativeImage se
-             * entrega al trabajador únicamente cuando el callback lo recibe.
-             */
             Screenshot.takeScreenshot(objetivo, imagen ->
                     enviarAlEscritor(imagen, directorio, solicitud)
             );
@@ -137,7 +120,6 @@ public final class ServicioCapturas {
             if (pendientes >= MAX_CAPTURAS_PENDIENTES) {
                 return false;
             }
-
             if (CAPTURAS_PENDIENTES.compareAndSet(pendientes, pendientes + 1)) {
                 return true;
             }
@@ -184,7 +166,6 @@ public final class ServicioCapturas {
         try {
             ancho = imagen.getWidth();
             alto = imagen.getHeight();
-
             archivo = crearArchivoUnico(directorio);
             imagen.writeToFile(archivo);
 
@@ -211,11 +192,42 @@ public final class ServicioCapturas {
                     error.addSuppressed(errorAlLimpiar);
                 }
             }
-
             LOGGER.error("No se pudo guardar la captura PNG.", error);
         } finally {
             cerrarImagen(imagen);
             solicitud.liberar();
+        }
+    }
+
+    /**
+     * Apaga el trabajador y espera de forma limitada a que termine el PNG
+     * que ya se esté escribiendo. Nunca interrumpe una escritura a mitad.
+     */
+    public static void cerrar(Minecraft cliente) {
+        if (!CERRANDO.compareAndSet(false, true)) {
+            return;
+        }
+
+        ESCRITOR_PNG.shutdown();
+        try {
+            if (!ESCRITOR_PNG.awaitTermination(5, TimeUnit.SECONDS)) {
+                LOGGER.warn(
+                        "El escritor PNG sigue ocupado al cerrar (activas={}, en cola={}).",
+                        ESCRITOR_PNG.getActiveCount(),
+                        ESCRITOR_PNG.getQueue().size()
+                );
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            LOGGER.warn("Se interrumpió la espera del guardado PNG durante el cierre.", error);
+        }
+
+        int pendientes = CAPTURAS_PENDIENTES.get();
+        if (pendientes > 0) {
+            LOGGER.warn(
+                    "Quedaban {} capturas pendientes al cerrar; puede haber solicitudes gráficas aún no entregadas.",
+                    pendientes
+            );
         }
     }
 
@@ -236,11 +248,10 @@ public final class ServicioCapturas {
                     numero
             );
             Path candidato = directorio.resolve(nombre);
-
             try {
                 return Files.createFile(candidato);
             } catch (FileAlreadyExistsException ignorado) {
-                // Si ya existe, se prueba con el siguiente número.
+                // Prueba el siguiente número sin sobrescribir capturas previas.
             }
         }
     }
