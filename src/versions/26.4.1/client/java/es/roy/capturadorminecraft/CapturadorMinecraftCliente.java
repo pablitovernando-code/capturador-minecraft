@@ -36,8 +36,7 @@ public final class CapturadorMinecraftCliente implements ClientModInitializer {
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(cliente -> {
             while (TECLA_CAPTURA.consumeClick()) {
-                // Punto de conexión provisional para el futuro motor común.
-                LOGGER.info("Solicitud de captura recibida.");
+                ServicioCapturas.solicitarCaptura(cliente);
             }
         });
 
