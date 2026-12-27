@@ -1,4 +1,4 @@
-name: Compilar mod
+name: Compilar todas las versiones
 
 on:
   push:
@@ -10,8 +10,17 @@ permissions:
 
 jobs:
   compilar:
-    name: Compilar en Java 25
+    name: Minecraft ${{ matrix.minecraft }}
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - minecraft: "26.1"
+          - minecraft: "26.2"
+          - minecraft: "26.3"
+          - minecraft: "26.4.1"
 
     steps:
       - name: Obtener el repositorio
@@ -21,19 +30,19 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
 
-      - name: Preparar Gradle
+      - name: Preparar Gradle 9.9.4
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '9.9.4'
+          gradle-version: "9.9.4"
 
-      - name: Compilar
-        run: gradle --no-daemon build
+      - name: Compilar Minecraft ${{ matrix.minecraft }}
+        run: gradle --no-daemon clean build -PtargetMinecraft=${{ matrix.minecraft }}
 
-      - name: Publicar JAR como artefacto
+      - name: Guardar el JAR compilado
         uses: actions/upload-artifact@v7
         with:
-          name: capturador-minecraft
+          name: capturador-minecraft-${{ matrix.minecraft }}
           path: build/libs/*.jar
           if-no-files-found: error
