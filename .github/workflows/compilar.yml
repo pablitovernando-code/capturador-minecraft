@@ -1,4 +1,4 @@
-name: Compilar todas las versiones
+name: Compilar familias compatibles
 
 on:
   push:
@@ -10,17 +10,27 @@ permissions:
 
 jobs:
   compilar:
-    name: Minecraft ${{ matrix.minecraft }}
+    name: Minecraft ${{ matrix.minecraft }} (adaptador ${{ matrix.familia }})
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - minecraft: "26.1"
+          # Un solo JAR para 26.1, 26.1.1 y 26.1.2.
+          - minecraft: "26.1.2"
+            familia: "26.1.x"
+            publicar: true
           - minecraft: "26.2"
+            familia: "26.2"
+            publicar: true
           - minecraft: "26.3"
+            familia: "26.3"
+            publicar: true
+          # Un solo JAR para 26.4 y 26.4.1.
           - minecraft: "26.4.1"
+            familia: "26.4.x"
+            publicar: true
 
     steps:
       - name: Obtener el repositorio
@@ -47,9 +57,10 @@ jobs:
         if: matrix.minecraft == '26.4.1'
         run: python3 scripts/verificar_motor_experimental.py
 
-      - name: Guardar el JAR compilado
+      - name: Guardar el JAR de la familia
+        if: matrix.publicar
         uses: actions/upload-artifact@v7
         with:
-          name: capturador-minecraft-${{ matrix.minecraft }}
+          name: capturador-minecraft-${{ matrix.familia }}
           path: build/libs/*.jar
           if-no-files-found: error
