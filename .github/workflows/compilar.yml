@@ -20,13 +20,13 @@ jobs:
           # La familia 26.1.x comparte un JAR, pero se compilan los tres parches.
           - minecraft: "26.1"
             familia: "26.1.x"
-            publicar: false
+            publicar: true
           - minecraft: "26.1.1"
             familia: "26.1.x"
             publicar: false
           - minecraft: "26.1.2"
             familia: "26.1.x"
-            publicar: true
+            publicar: false
 
           - minecraft: "26.2"
             familia: "26.2"
@@ -39,10 +39,10 @@ jobs:
           # La familia 26.4.x comparte un JAR, pero se compilan ambos parches.
           - minecraft: "26.4"
             familia: "26.4.x"
-            publicar: false
+            publicar: true
           - minecraft: "26.4.1"
             familia: "26.4.x"
-            publicar: true
+            publicar: false
 
     steps:
       - name: Obtener el repositorio
