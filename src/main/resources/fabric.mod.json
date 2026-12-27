@@ -3,7 +3,7 @@
   "id": "capturador_minecraft",
   "version": "${version}",
   "name": "Capturador de Minecraft",
-  "description": "Capturas de pantalla PNG de máxima calidad con un impacto mínimo en el rendimiento.",
+  "description": "Capturas PNG de resolución completa, con guardado en segundo plano y opciones experimentales de rendimiento.",
   "authors": [
     "pablitovernando-code"
   ],

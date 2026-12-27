@@ -94,6 +94,11 @@ def verificar(version: str, directorio: Path) -> Path:
         if version == "26.4.1" and CLASE_EXPERIMENTAL not in nombres:
             raise RuntimeError("Falta el motor experimental de Minecraft 26.4.1.")
 
+        if version != "26.4.1" and CLASE_EXPERIMENTAL in nombres:
+            raise RuntimeError(
+                f"El motor experimental 26.4.1 no debe incluirse en Minecraft {version}."
+            )
+
         if RECURSO_TRADUCCION not in nombres:
             raise RuntimeError("Falta la traducción española del mod.")
 
