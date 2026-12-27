@@ -75,3 +75,10 @@ El resultado debe ser reproducible. Una sola mejora puntual no basta. Si la nuev
 - [API GpuBuffer de Minecraft 26.4](https://mappings.relativitymc.org/26.4/com/mojang/blaze3d/buffers/GpuBuffer.html)
 - [API GpuDevice de Minecraft 26.4](https://mappings.relativitymc.org/26.4/com/mojang/blaze3d/systems/GpuDevice.html)
 - [API NativeImage de Minecraft 26.4](https://mappings.relativitymc.org/26.4/com/mojang/blaze3d/platform/NativeImage.html)
+
+
+## Tercera pasada: mover trabajo fuera del hilo del juego
+
+La conversión de filas sigue siendo una copia nativa compacta, pero el recorrido píxel a píxel que fuerza el alfa opaco se ha trasladado al trabajador PNG. Así se conserva la misma semántica visual que la captura vanilla sin ejecutar millones de escrituras de un byte en el hilo de renderizado.
+
+El pool comprueba ahora la capacidad real que devuelve el dispositivo, no solo el tamaño solicitado. Una liberación GPU fallida conserva la referencia al recurso, deshabilita el motor y permite reintentar la limpieza; las capturas todavía pendientes se vuelven a solicitar por la ruta estable. Estas defensas no convierten el motor experimental en una optimización demostrada: siguen pendientes las comparaciones de píxeles y tiempos dentro del juego.

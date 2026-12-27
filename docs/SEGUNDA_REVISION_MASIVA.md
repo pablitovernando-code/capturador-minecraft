@@ -6,9 +6,8 @@ Fecha: 27 de diciembre de 2026.
 
 La implementación experimental anterior copiaba el búfer de GPU directamente a la memoria de NativeImage. El código de captura de Minecraft invierte verticalmente las filas y fuerza el canal alfa a 255 al construir la imagen. Se ha corregido el prototipo para realizar ambas operaciones sin crear arrays temporales:
 
-- Copia por filas usando memCopy.
-- Invierte el índice de fila de destino.
-- Fija el byte alfa de cada píxel a 255.
+- Copia por filas usando memCopy e invierte el índice de fila de destino.
+- Ajusta el alfa a 255 en el trabajador PNG, no en el hilo del juego.
 - Usa explícitamente NativeImage.Format.RGBA.
 
 La igualdad de píxeles todavía necesita una prueba en juego en Vulkan y OpenGL; la corrección del código reproduce las operaciones visibles de la captura vanilla.

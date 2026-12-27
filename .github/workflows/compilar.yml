@@ -43,6 +43,10 @@ jobs:
       - name: Verificar el contenido del JAR
         run: python3 scripts/verificar_jar.py --version "${{ matrix.minecraft }}" --directorio build/libs
 
+      - name: Verificar invariantes del motor experimental
+        if: matrix.minecraft == '26.4.1'
+        run: python3 scripts/verificar_motor_experimental.py
+
       - name: Guardar el JAR compilado
         uses: actions/upload-artifact@v7
         with:
