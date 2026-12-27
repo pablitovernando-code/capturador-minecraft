@@ -5,8 +5,42 @@ plugins {
 
 version = project.mod_version
 group = project.maven_group
+
+def versionesCompatibles = [
+    "26.1": [
+        fabricApi: "0.145.1+26.1",
+        requisitoMinecraft: "~26.1"
+    ],
+    "26.2": [
+        fabricApi: "0.161.2+26.2",
+        requisitoMinecraft: "~26.2"
+    ],
+    "26.3": [
+        fabricApi: "0.170.0+26.3",
+        requisitoMinecraft: "~26.3"
+    ],
+    "26.4.1": [
+        fabricApi: "0.170.1+26.4.1",
+        requisitoMinecraft: "~26.4.1"
+    ]
+]
+
+def versionObjetivo = providers.gradleProperty("targetMinecraft")
+    .getOrElse(project.minecraft_version)
+def configuracionVersion = versionesCompatibles[versionObjetivo]
+
+if (configuracionVersion == null) {
+    throw new GradleException(
+        "Versión no admitida: ${versionObjetivo}. " +
+        "Versiones disponibles: ${versionesCompatibles.keySet().join(', ')}"
+    )
+}
+
+def versionFabricApi = configuracionVersion.fabricApi
+def requisitoMinecraft = configuracionVersion.requisitoMinecraft
+
 base {
-    archivesName = project.archives_base_name
+    archivesName = "${project.archives_base_name}-${versionObjetivo}"
 }
 
 repositories {
@@ -24,22 +58,32 @@ loom {
     }
 }
 
+// Cada versión compila únicamente su pequeño adaptador de entrada.
+sourceSets.client.java.setSrcDirs([
+    "src/versions/${versionObjetivo}/client/java"
+])
+
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    minecraft "com.mojang:minecraft:${versionObjetivo}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${versionFabricApi}"
 }
 
 processResources {
     inputs.property "version", project.version
+    inputs.property "minecraft_dependency", requisitoMinecraft
+
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand(
+            version: project.version,
+            minecraft_dependency: requisitoMinecraft
+        )
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
-    options.encoding = 'UTF-8'
+    options.encoding = "UTF-8"
 }
 
 java {
