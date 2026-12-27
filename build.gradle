@@ -5,22 +5,40 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
+/*
+ * Publicamos un JAR por familia de versiones cuando las APIs relevantes
+ * permanecen compatibles. Compilamos contra el último parche de cada familia
+ * y reutilizamos el adaptador común de esa familia.
+ *
+ * 26.1.x -> adaptador 26.1, compilado contra 26.1.2
+ * 26.4.x -> adaptador 26.4.1, compilado contra 26.4.1
+ *
+ * 26.2 y 26.3 conservan adaptadores propios por los cambios de API.
+ */
 def versionesCompatibles = [
-    "26.1": [
-        fabricApi: "0.145.1+26.1",
-        requisitoMinecraft: "~26.1"
+    "26.1.2": [
+        fabricApi: "0.155.5+26.1.2",
+        requisitoMinecraft: "~26.1",
+        adaptador: "26.1",
+        nombreArtefacto: "26.1.x"
     ],
     "26.2": [
         fabricApi: "0.161.2+26.2",
-        requisitoMinecraft: "~26.2"
+        requisitoMinecraft: "~26.2",
+        adaptador: "26.2",
+        nombreArtefacto: "26.2"
     ],
     "26.3": [
         fabricApi: "0.170.0+26.3",
-        requisitoMinecraft: "~26.3"
+        requisitoMinecraft: "~26.3",
+        adaptador: "26.3",
+        nombreArtefacto: "26.3"
     ],
     "26.4.1": [
         fabricApi: "0.170.1+26.4.1",
-        requisitoMinecraft: "~26.4.1"
+        requisitoMinecraft: "~26.4",
+        adaptador: "26.4.1",
+        nombreArtefacto: "26.4.x"
     ]
 ]
 
@@ -30,16 +48,18 @@ def configuracionVersion = versionesCompatibles[versionObjetivo]
 
 if (configuracionVersion == null) {
     throw new GradleException(
-        "Versión no admitida: ${versionObjetivo}. " +
-        "Versiones disponibles: ${versionesCompatibles.keySet().join(', ')}"
+        "Objetivo de compilación no admitido: ${versionObjetivo}. " +
+        "Objetivos: ${versionesCompatibles.keySet().join(', ')}"
     )
 }
 
 def versionFabricApi = configuracionVersion.fabricApi
 def requisitoMinecraft = configuracionVersion.requisitoMinecraft
+def adaptadorVersion = configuracionVersion.adaptador
+def nombreArtefacto = configuracionVersion.nombreArtefacto
 
 base {
-    archivesName = "${project.archives_base_name}-${versionObjetivo}"
+    archivesName = "${project.archives_base_name}-${nombreArtefacto}"
 }
 
 repositories {
@@ -57,10 +77,10 @@ loom {
     }
 }
 
-// Cada versión compila únicamente su pequeño adaptador de entrada.
+// Cada familia reutiliza su adaptador; solo se separa cuando cambia una API.
 sourceSets.client.java.setSrcDirs([
     "src/client/java",
-    "src/versions/${versionObjetivo}/client/java"
+    "src/versions/${adaptadorVersion}/client/java"
 ])
 
 dependencies {
