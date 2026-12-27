@@ -40,7 +40,7 @@ public final class ServicioCapturas {
      * pendientes para evitar que una ráfaga de pulsaciones acumule demasiada
      * memoria si el disco o la codificación PNG van más lentos que el juego.
      */
-    private static final int MAX_CAPTURAS_PENDIENTES = 3;
+    private static final int MAX_CAPTURAS_PENDIENTES = 2;
     private static final AtomicInteger CAPTURAS_PENDIENTES = new AtomicInteger();
     private static final AtomicLong SECUENCIA_ARCHIVOS = new AtomicLong();
 
