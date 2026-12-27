@@ -30,7 +30,7 @@ La tecla se puede cambiar desde **Opciones → Controles → Asignación de tecl
 - No se cambia la resolución ni se aplica reescalado o compresión con pérdida.
 - La escritura del PNG se realiza fuera del hilo de renderizado.
 - Hay un único trabajador de guardado y una cola limitada.
-- Se limita a tres el número de capturas pendientes para evitar una acumulación excesiva de imágenes en memoria.
+- Se limita a dos el número de capturas pendientes: una puede estar escribiéndose y otra esperando. Así se reduce la memoria ocupada por imágenes grandes.
 - Cada imagen se libera después de guardarse o si se rechaza la solicitud.
 
 ## Arquitectura multiversión
