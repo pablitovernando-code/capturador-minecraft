@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "capturador_minecraft",
+  "version": "${version}",
+  "name": "Capturador de Minecraft",
+  "description": "Capturas de pantalla PNG de máxima calidad con un impacto mínimo en el rendimiento.",
+  "authors": [
+    "pablitovernando-code"
+  ],
+  "contact": {
+    "sources": "https://github.com/pablitovernando-code/capturador-minecraft"
+  },
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "es.roy.capturadorminecraft.CapturadorMinecraftCliente"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": ">=0.170.1"
+  }
+}
