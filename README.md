@@ -13,7 +13,7 @@ Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de resoluci�
 | 26.3 | 0.170.0+26.3 | `KEYBOARD` |
 | 26.4.1 | 0.170.1+26.4.1 | `KEYBOARD` |
 
-Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25.
+Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25. Cada JAR declara también la versión exacta de Fabric API contra la que se compiló.
 
 ## Instalación y uso
 
@@ -30,22 +30,15 @@ La tecla se puede cambiar desde **Opciones → Controles → Asignación de tecl
 
 El motor normal sigue siendo el predeterminado: usa la captura de Minecraft y guarda el PNG en un hilo de trabajo.
 
-También se ha añadido un **prototipo experimental opcional**, solo para Minecraft 26.4.1. Para activarlo, añade este argumento a la JVM:
+También se ha añadido un prototipo experimental opcional, solo para Minecraft 26.4.1. Para activarlo, añade este argumento a la JVM:
 
 ```text
 -Dcapturador.motorExperimental=true
 ```
 
-Con F9, el prototipo intenta:
+Con F9, el prototipo intenta reutilizar hasta dos búferes de lectura GPU, comprobar su finalización mediante vallas no bloqueantes y guardar el PNG en segundo plano. Comprueba el formato, los permisos, el tamaño y el estado de los recursos antes de reutilizarlos.
 
-- Reutilizar hasta dos búferes de lectura de GPU.
-- Usar una valla de GPU consultada sin espera antes de leer el búfer.
-- Comprobar el formato, los permisos, el tamaño y el estado de los recursos antes de reutilizarlos.
-- Evitar crear un `int[]` temporal al copiar los píxeles a `NativeImage`.
-- Codificar y escribir el PNG en un hilo de trabajo.
-- Mantener un máximo de dos capturas pendientes y un presupuesto de hasta 96 MiB para los búferes de lectura.
-
-Si el backend, formato, tamaño o hilo no son compatibles, se recurre al capturador estable. Las solicitudes que excedan el límite se rechazan de forma controlada.
+El motor reproduce la inversión vertical y el alfa opaco de la captura vanilla. Si no puede verificar con seguridad una transferencia GPU, deshabilita el motor experimental, conserva los recursos potencialmente ocupados hasta cerrar el backend y recurre a la captura estable para las siguientes solicitudes.
 
 **Este prototipo no está demostrado como más rápido que F2.** Reutilizar búferes puede reducir asignaciones, pero la transferencia de píxeles desde la GPU sigue siendo necesaria. Hay que medir la captura, los tiempos de fotograma, la memoria y la calidad en Vulkan y OpenGL antes de promoverlo a motor predeterminado.
 
@@ -96,17 +89,17 @@ El JAR de cada versión aparece en `build/libs/`.
 
 ## Validación
 
-GitHub Actions compila cada variante y después inspecciona el JAR para comprobar metadatos de Fabric, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye. Los artefactos descargables excluyen los JAR de fuentes.
+GitHub Actions compila cada variante y comprueba los metadatos de Fabric, las dependencias, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye. Los artefactos descargables excluyen los JAR de fuentes.
 
 Esta validación confirma la estructura del artefacto, pero no sustituye las pruebas dentro del juego.
 
 ## Pruebas pendientes
 
 - Capturas en el menú, en un mundo y con interfaces abiertas.
-- Resolución, orientación, color y nitidez del PNG.
+- Igualdad de píxeles, orientación y alfa frente a F2.
+- Funcionamiento con Vulkan y OpenGL.
 - Comparación directa del impacto frente a F2.
 - Impacto en los tiempos de fotograma y uso de memoria.
-- Funcionamiento con Vulkan y OpenGL.
 - Interoperabilidad con Sodium, Iris, cambios de resolución y recreación de dispositivos gráficos.
 
 ## Licencia

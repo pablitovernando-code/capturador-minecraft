@@ -72,7 +72,8 @@ dependencies {
 def versionDelMod = project.version.toString()
 def propiedadesMetadatos = [
     version: versionDelMod,
-    minecraft_dependency: requisitoMinecraft
+    minecraft_dependency: requisitoMinecraft,
+    fabric_api_dependency: versionFabricApi
 ]
 
 processResources {
@@ -93,4 +94,3 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
 }
-

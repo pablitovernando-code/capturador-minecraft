@@ -80,6 +80,14 @@ def verificar(version: str, directorio: Path) -> Path:
         if dependencias.get("java") != ">=25":
             raise RuntimeError("La dependencia de Java no coincide.")
 
+        fabric_api_esperada = VERSIONES[version]
+        if dependencias.get("fabric-api") != fabric_api_esperada:
+            raise RuntimeError(
+                "Dependencia de Fabric API incorrecta: "
+                f"{dependencias.get('fabric-api')!r}; "
+                f"se esperaba {fabric_api_esperada!r}."
+            )
+
         entrypoints = metadatos.get("entrypoints", {}).get("client", [])
         if "es.roy.capturadorminecraft.CapturadorMinecraftCliente" not in entrypoints:
             raise RuntimeError("No se ha encontrado el punto de entrada del cliente.")

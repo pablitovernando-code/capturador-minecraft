@@ -7,7 +7,7 @@ Estas pruebas se deben realizar antes de declarar una versión como compatible p
 Para cada versión (26.1, 26.2, 26.3 y 26.4.1):
 
 1. Instalar la versión correspondiente de Minecraft Java.
-2. Instalar Fabric Loader y la Fabric API de esa misma versión.
+2. Instalar Fabric Loader y la versión de Fabric API indicada en la matriz de compatibilidad.
 3. Copiar el JAR que tenga el sufijo correcto de Minecraft.
 4. Iniciar el juego y comprobar que el mod aparece cargado en el registro.
 
@@ -39,11 +39,13 @@ Para cada versión (26.1, 26.2, 26.3 y 26.4.1):
 1. Arrancar Minecraft 26.4.1 con Fabric y añadir `-Dcapturador.motorExperimental=true` a los argumentos de la JVM.
 2. Comprobar en el registro que aparece "Motor experimental: activado".
 3. Entrar en un mundo con Vulkan y hacer capturas con F9. Después repetir con OpenGL.
-4. Confirmar que se guardan PNG completos y que no hay errores de formato, orientación o color.
-5. Cambiar la resolución mientras se juega; comprobar que el pool se reconstruye únicamente cuando no hay transferencias pendientes.
-6. Cerrar y volver a abrir el mundo, cambiar el modo gráfico si es posible y comprobar que no se reutilizan búferes cerrados.
-7. Probar capturas consecutivas y verificar que no se supera el límite de dos solicitudes pendientes ni el presupuesto de 96 MiB de búferes GPU.
-8. Repetir el mismo escenario con el argumento experimental desactivado para comparar el motor estable.
+4. Comparar el PNG experimental con F2 usando la misma escena. Revisar especialmente la orientación vertical, los colores y el alfa opaco.
+5. Confirmar que no hay errores de formato, memoria o búferes.
+6. Cambiar la resolución mientras se juega; comprobar que el pool se reconstruye únicamente cuando no hay transferencias pendientes.
+7. Cerrar y volver a abrir el mundo, cambiar el modo gráfico si es posible y comprobar que no se reutilizan búferes cerrados.
+8. Probar capturas consecutivas y verificar que no se supera el límite de dos solicitudes pendientes ni el presupuesto de 96 MiB de búferes GPU.
+9. Provocar un error de consulta de valla en una compilación de prueba; comprobar que el motor se deshabilita y que no destruye ni reutiliza el búfer en cuarentena.
+10. Repetir el mismo escenario con el argumento experimental desactivado para comparar el motor estable.
 
 El motor experimental no se activa en 26.1, 26.2 ni 26.3. No se debe distribuir como predeterminado hasta completar estas pruebas.
 

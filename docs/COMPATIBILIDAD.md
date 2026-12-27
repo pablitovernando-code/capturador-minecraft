@@ -9,11 +9,11 @@ Esta rama prepara cuatro variantes independientes del mismo mod. Cada JAR se com
 | 26.3 | 0.170.0+26.3 | `KEYBOARD` | Estable de Minecraft |
 | 26.4.1 | 0.170.1+26.4.1 | `KEYBOARD` | Estable por defecto; prototipo alternativo opcional |
 
-Todas las variantes se compilan con Fabric Loader 0.20.1, Loom 1.20-SNAPSHOT y Java 25.
+Todas las variantes se compilan con Fabric Loader 0.20.1, Loom 1.20-SNAPSHOT y Java 25. El metadato `fabric-api` de cada JAR fija la misma versión de API usada para compilarlo.
 
 ## Arquitectura
 
-- Se conserva una sola raíz de proyecto.
+- Una sola raíz de proyecto.
 - Gradle recibe `-PtargetMinecraft` para seleccionar versión, Fabric API y adaptador.
 - Cada variante aporta únicamente las clases que usan API distinta.
 - El motor estable es compartido.
@@ -28,6 +28,6 @@ Todas las variantes se compilan con Fabric Loader 0.20.1, Loom 1.20-SNAPSHOT y J
 
 ## Límites de validación
 
-La matriz de compilación verifica la compilación contra las dependencias declaradas y que los JAR contengan las clases esperadas. No sustituye las pruebas dentro de Minecraft ni las pruebas de renderizado con Vulkan/OpenGL, orientación de imagen, dispositivos recreados y mods gráficos.
+La matriz de compilación verifica la compilación contra las dependencias declaradas y que los JAR contengan las clases esperadas. No sustituye las pruebas dentro de Minecraft ni las pruebas de renderizado con Vulkan/OpenGL, igualdad de píxeles, dispositivos recreados y mods gráficos.
 
 El motor experimental no se marca como compatible con jugadores hasta completar estas pruebas.

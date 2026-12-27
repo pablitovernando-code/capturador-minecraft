@@ -47,7 +47,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: capturador-minecraft-${{ matrix.minecraft }}
-          path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
+          path: build/libs/*.jar
           if-no-files-found: error

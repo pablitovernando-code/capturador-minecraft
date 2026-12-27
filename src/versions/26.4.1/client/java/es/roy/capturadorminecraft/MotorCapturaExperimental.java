@@ -27,15 +27,15 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Motor alternativo experimental para Minecraft 26.4.1.
- * Reutiliza búferes de lectura GPU y consulta una valla sin bloquear.
- * La codificación y escritura PNG se ejecutan en un trabajador independiente.
- *
- * Está desactivado por defecto y necesita validación visual y de rendimiento.
+ * Reutiliza búferes de lectura GPU, consulta una valla sin bloquear y guarda
+ * PNG en segundo plano. Permanece desactivado por defecto hasta validarse
+ * visualmente y medirse frente a la captura vanilla.
  */
 public final class MotorCapturaExperimental {
     private static final Logger LOGGER =
@@ -77,13 +77,29 @@ public final class MotorCapturaExperimental {
     private static long bytesAsignados;
     private static GpuDevice dispositivoPool;
     private static boolean cerrando;
+    private static boolean motorDeshabilitado;
 
     private MotorCapturaExperimental() {
+    }
+
+    /**
+     * Una reserva por captura. Evita decrementar dos veces el contador si
+     * coinciden un error de conversión, un rechazo de cola o el cierre.
+     */
+    private static final class Solicitud {
+        private final AtomicBoolean liberada = new AtomicBoolean();
+
+        private void liberar() {
+            if (liberada.compareAndSet(false, true)) {
+                CAPTURAS_PENDIENTES.decrementAndGet();
+            }
+        }
     }
 
     private static final class Ranura {
         private GpuBuffer buffer;
         private GpuFence valla;
+        private Solicitud solicitud;
         private boolean enVuelo;
         private boolean invalidada;
         private long capacidad;
@@ -95,6 +111,11 @@ public final class MotorCapturaExperimental {
     /** Debe invocarse desde el hilo gráfico. */
     public static void solicitarCaptura(Minecraft cliente) {
         if (cerrando) {
+            return;
+        }
+
+        if (motorDeshabilitado) {
+            ServicioCapturas.solicitarCaptura(cliente);
             return;
         }
 
@@ -154,12 +175,14 @@ public final class MotorCapturaExperimental {
             return;
         }
 
+        Solicitud solicitud = new Solicitud();
         Ranura ranura = null;
         GpuFence vallaCreada = null;
+        boolean copiaSolicitada = false;
 
         try {
             if (!prepararPool(ancho, alto, dispositivo)) {
-                liberarCaptura();
+                solicitud.liberar();
                 LOGGER.warn("Hay una transferencia anterior usando el pool gráfico; se usará la captura estable.");
                 ServicioCapturas.solicitarCaptura(cliente);
                 return;
@@ -167,34 +190,57 @@ public final class MotorCapturaExperimental {
 
             ranura = obtenerRanuraLibre(bytes, dispositivo);
             if (ranura == null) {
-                liberarCaptura();
+                solicitud.liberar();
                 LOGGER.warn("No hay una ranura de lectura libre; se usará la captura estable.");
                 ServicioCapturas.solicitarCaptura(cliente);
                 return;
             }
 
             CommandEncoder encoder = dispositivo.createCommandEncoder();
+
+            /*
+             * Desde que se invoca copyTextureToBuffer, se trata el búfer como
+             * potencialmente utilizado. Ante una excepción ambigua se pone
+             * en cuarentena y no se reutiliza ni se libera prematuramente.
+             */
+            copiaSolicitada = true;
             encoder.copyTextureToBuffer(textura, ranura.buffer, 0L, 0);
             vallaCreada = encoder.createFence();
-            encoder.submit();
 
             ranura.valla = vallaCreada;
+            ranura.solicitud = solicitud;
             ranura.ancho = ancho;
             ranura.alto = alto;
             ranura.directorio = directorioCapturas(cliente);
             ranura.enVuelo = true;
+
+            encoder.submit();
         } catch (RuntimeException error) {
-            if (vallaCreada != null) {
-                cerrarValla(vallaCreada);
-            }
             if (ranura != null) {
-                ranura.valla = null;
-                ranura.enVuelo = false;
-                ranura.invalidada = true;
+                if (copiaSolicitada) {
+                    /*
+                     * No podemos asegurar si el backend llegó a enviar la
+                     * copia. Se conserva el búfer y la valla hasta que cierre
+                     * el backend; no se mapea, reutiliza ni destruye.
+                     */
+                    ranura.valla = vallaCreada;
+                    ranura.solicitud = null;
+                    ranura.enVuelo = true;
+                    ranura.invalidada = true;
+                    motorDeshabilitado = true;
+                } else {
+                    if (vallaCreada != null) {
+                        cerrarValla(vallaCreada);
+                    }
+                    ranura.solicitud = null;
+                    ranura.valla = null;
+                    ranura.enVuelo = false;
+                    ranura.invalidada = true;
+                }
             }
 
-            liberarCaptura();
-            LOGGER.error("Falló la copia GPU experimental; se usará la captura estable.", error);
+            solicitud.liberar();
+            LOGGER.error("Falló la preparación o el envío de la copia GPU experimental; se usará la captura estable.", error);
             ServicioCapturas.solicitarCaptura(cliente);
         }
     }
@@ -204,7 +250,7 @@ public final class MotorCapturaExperimental {
      * que la copia de textura ha finalizado.
      */
     public static void procesarCapturasPendientes(Minecraft cliente) {
-        if (cerrando || !RenderSystem.isOnRenderThread()) {
+        if (cerrando || motorDeshabilitado || !RenderSystem.isOnRenderThread()) {
             return;
         }
 
@@ -217,8 +263,8 @@ public final class MotorCapturaExperimental {
             try {
                 completada = ranura.valla.awaitCompletion(0L);
             } catch (RuntimeException error) {
-                finalizarRanuraConError(ranura, "No se pudo consultar la valla de GPU.", error, cliente);
-                continue;
+                deshabilitarPorFalloDeValla(ranura, error, cliente);
+                return;
             }
 
             if (!completada) {
@@ -226,12 +272,17 @@ public final class MotorCapturaExperimental {
             }
 
             GpuFence vallaTerminada = ranura.valla;
+            Solicitud solicitud = ranura.solicitud;
             ranura.valla = null;
+            ranura.solicitud = null;
             ranura.enVuelo = false;
             cerrarValla(vallaTerminada);
 
             NativeImage imagen = null;
             try {
+                if (solicitud == null) {
+                    throw new IllegalStateException("La solicitud asociada a la ranura ya no está disponible.");
+                }
                 if (ranura.buffer == null || ranura.buffer.isClosed() || ranura.invalidada) {
                     throw new IllegalStateException("El búfer de lectura dejó de estar disponible.");
                 }
@@ -242,11 +293,18 @@ public final class MotorCapturaExperimental {
                 );
 
                 if (ranura.buffer.size() < bytesImagen
-                        || (ranura.buffer.usage() & GpuBuffer.USAGE_MAP_READ) == 0) {
-                    throw new IllegalStateException("El búfer no tiene tamaño o permisos de lectura suficientes.");
+                        || (ranura.buffer.usage() & GpuBuffer.USAGE_MAP_READ) == 0
+                        || (ranura.buffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
+                    throw new IllegalStateException("El búfer no tiene tamaño o permisos suficientes.");
                 }
 
-                imagen = new NativeImage(ranura.ancho, ranura.alto, false);
+                imagen = new NativeImage(
+                        NativeImage.Format.RGBA,
+                        ranura.ancho,
+                        ranura.alto,
+                        false
+                );
+
                 try (GpuBufferSlice.MappedView mapeado = ranura.buffer.map(true, false)) {
                     ByteBuffer origen = mapeado.data().slice();
                     if (!origen.isDirect() || (long) origen.remaining() < bytesImagen) {
@@ -256,19 +314,24 @@ public final class MotorCapturaExperimental {
                     }
 
                     /*
-                     * RGBA8_UNORM y NativeImage RGBA usan cuatro bytes por
-                     * píxel. El ancho * 4 también cumple alineación de 4 bytes.
-                     * La orientación visual todavía requiere prueba real en
-                     * Vulkan y OpenGL.
+                     * La captura vanilla invierte verticalmente las filas y
+                     * fuerza el alfa a 255. Reproducimos ambas operaciones,
+                     * pero copiando cada fila completa con memCopy en lugar
+                     * de convertir píxel a píxel.
+                     *
+                     * RGBA8_UNORM y NativeImage.Format.RGBA comparten el
+                     * orden de canales. Para RGBA, width * 4 también satisface
+                     * la alineación de filas de OpenGL y Vulkan.
                      */
-                    MemoryUtil.memCopy(
-                            MemoryUtil.memAddress(origen),
+                    copiarFilasComoCapturaVanilla(
+                            origen,
                             imagen.getPointer(),
-                            bytesImagen
+                            ranura.ancho,
+                            ranura.alto
                     );
                 }
 
-                enviarAlEscritor(imagen, ranura.directorio);
+                enviarAlEscritor(imagen, ranura.directorio, solicitud);
                 imagen = null;
             } catch (RuntimeException error) {
                 LOGGER.error("No se pudo convertir el búfer GPU en una imagen PNG; se repetirá por la ruta estable.", error);
@@ -276,8 +339,35 @@ public final class MotorCapturaExperimental {
                     imagen.close();
                 }
                 ranura.invalidada = true;
-                liberarCaptura();
+                if (solicitud != null) {
+                    solicitud.liberar();
+                }
                 ServicioCapturas.solicitarCaptura(cliente);
+            }
+        }
+    }
+
+    /**
+     * Convierte la disposición de lectura GPU al orden de NativeImage:
+     * invierte filas y fija el canal alfa a opaco, sin crear arrays temporales.
+     */
+    private static void copiarFilasComoCapturaVanilla(
+            ByteBuffer origen,
+            long destino,
+            int ancho,
+            int alto
+    ) {
+        long bytesPorFila = Math.multiplyExact((long) ancho, 4L);
+        long direccionOrigen = MemoryUtil.memAddress(origen);
+
+        for (int y = 0; y < alto; y++) {
+            long origenFila = direccionOrigen + (long) y * bytesPorFila;
+            long destinoFila = destino + (long) (alto - 1 - y) * bytesPorFila;
+
+            MemoryUtil.memCopy(origenFila, destinoFila, bytesPorFila);
+
+            for (int x = 0; x < ancho; x++) {
+                MemoryUtil.memPutByte(destinoFila + (long) x * 4L + 3L, (byte) 0xFF);
             }
         }
     }
@@ -320,7 +410,7 @@ public final class MotorCapturaExperimental {
         }
 
         for (Ranura ranura : RANURAS) {
-            if (ranura.enVuelo) {
+            if (ranura.enVuelo || ranura.valla != null) {
                 return false;
             }
         }
@@ -334,7 +424,7 @@ public final class MotorCapturaExperimental {
 
     private static Ranura obtenerRanuraLibre(long bytes, GpuDevice dispositivo) {
         for (Ranura ranura : RANURAS) {
-            if (ranura.enVuelo) {
+            if (ranura.enVuelo || ranura.valla != null) {
                 continue;
             }
 
@@ -355,7 +445,7 @@ public final class MotorCapturaExperimental {
         }
 
         for (Ranura ranura : RANURAS) {
-            if (ranura.buffer != null || ranura.enVuelo) {
+            if (ranura.buffer != null || ranura.enVuelo || ranura.valla != null) {
                 continue;
             }
 
@@ -390,17 +480,25 @@ public final class MotorCapturaExperimental {
         return null;
     }
 
-    private static void enviarAlEscritor(NativeImage imagen, Path directorio) {
+    private static void enviarAlEscritor(
+            NativeImage imagen,
+            Path directorio,
+            Solicitud solicitud
+    ) {
         try {
-            ESCRITOR_PNG.execute(() -> guardarImagen(imagen, directorio));
+            ESCRITOR_PNG.execute(() -> guardarImagen(imagen, directorio, solicitud));
         } catch (RejectedExecutionException error) {
             imagen.close();
-            liberarCaptura();
+            solicitud.liberar();
             LOGGER.warn("Captura omitida: la cola PNG experimental está llena.");
         }
     }
 
-    private static void guardarImagen(NativeImage imagen, Path directorio) {
+    private static void guardarImagen(
+            NativeImage imagen,
+            Path directorio,
+            Solicitud solicitud
+    ) {
         Path archivo = null;
         try {
             archivo = crearArchivoUnico(directorio);
@@ -422,7 +520,7 @@ public final class MotorCapturaExperimental {
             LOGGER.error("No se pudo guardar la captura PNG experimental.", error);
         } finally {
             imagen.close();
-            liberarCaptura();
+            solicitud.liberar();
         }
     }
 
@@ -447,20 +545,30 @@ public final class MotorCapturaExperimental {
         }
     }
 
-    private static void finalizarRanuraConError(
+    /**
+     * Si consultar la valla falla, no sabemos si la GPU sigue usando el
+     * búfer. Se desactiva el motor y se conserva la ranura en cuarentena
+     * hasta el cierre del backend; nunca se cierra ni reutiliza a ciegas.
+     */
+    private static void deshabilitarPorFalloDeValla(
             Ranura ranura,
-            String mensaje,
             RuntimeException error,
             Minecraft cliente
     ) {
-        if (ranura.valla != null) {
-            cerrarValla(ranura.valla);
-        }
-        ranura.valla = null;
-        ranura.enVuelo = false;
+        motorDeshabilitado = true;
         ranura.invalidada = true;
-        liberarCaptura();
-        LOGGER.error(mensaje + " Se recurrirá a la captura estable.", error);
+
+        for (Ranura pendiente : RANURAS) {
+            if (pendiente.solicitud != null) {
+                pendiente.solicitud.liberar();
+                pendiente.solicitud = null;
+            }
+        }
+
+        LOGGER.error(
+                "Falló la consulta de una valla GPU. El motor experimental queda deshabilitado y conserva los búferes en cuarentena; se usará la captura estable.",
+                error
+        );
         ServicioCapturas.solicitarCaptura(cliente);
     }
 
@@ -473,7 +581,7 @@ public final class MotorCapturaExperimental {
     }
 
     private static void liberarBuffer(Ranura ranura) {
-        if (ranura.enVuelo) {
+        if (ranura.enVuelo || ranura.valla != null) {
             return;
         }
 
@@ -498,7 +606,8 @@ public final class MotorCapturaExperimental {
 
     /**
      * Espera de forma limitada al escritor PNG y libera solo los recursos
-     * gráficos sin transferencias pendientes. El backend gestiona lo restante.
+     * gráficos cuya transferencia ya se ha completado. Si la valla no se
+     * puede consultar, el backend se encarga de la limpieza final.
      */
     public static void cerrar(Minecraft cliente) {
         if (cerrando) {
@@ -533,6 +642,7 @@ public final class MotorCapturaExperimental {
                     completada = ranura.valla.awaitCompletion(0L);
                 } catch (RuntimeException error) {
                     completada = false;
+                    LOGGER.warn("No se pudo consultar una valla durante el cierre; el recurso se deja al backend.", error);
                 }
 
                 if (!completada) {
@@ -543,10 +653,13 @@ public final class MotorCapturaExperimental {
                 cerrarValla(ranura.valla);
                 ranura.valla = null;
                 ranura.enVuelo = false;
-                liberarCaptura();
+                if (ranura.solicitud != null) {
+                    ranura.solicitud.liberar();
+                    ranura.solicitud = null;
+                }
             }
 
-            if (!ranura.enVuelo) {
+            if (!ranura.enVuelo && ranura.valla == null) {
                 liberarBuffer(ranura);
             } else {
                 transferenciasPendientes++;
@@ -559,7 +672,7 @@ public final class MotorCapturaExperimental {
 
         if (transferenciasPendientes > 0) {
             LOGGER.warn(
-                    "Quedaban {} transferencias GPU pendientes al cerrar; se dejan al cierre del backend.",
+                    "Quedaban {} transferencias GPU pendientes o no verificables al cerrar; sus recursos se dejan al cierre del backend.",
                     transferenciasPendientes
             );
         }
@@ -567,11 +680,14 @@ public final class MotorCapturaExperimental {
 
     private static void liberarBuffers() {
         for (Ranura ranura : RANURAS) {
-            if (ranura.valla != null) {
-                cerrarValla(ranura.valla);
-                ranura.valla = null;
+            if (ranura.enVuelo || ranura.valla != null) {
+                throw new IllegalStateException(
+                        "No se puede reconstruir el pool mientras haya transferencias GPU pendientes."
+                );
             }
-            ranura.enVuelo = false;
+        }
+
+        for (Ranura ranura : RANURAS) {
             liberarBuffer(ranura);
         }
 
