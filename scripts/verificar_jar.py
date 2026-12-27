@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprueba que el JAR Fabric contiene los metadatos y clases de su versión."""
+"""Comprueba metadatos y clases del JAR de cada familia compatible."""
 
 from __future__ import annotations
 
@@ -9,11 +9,27 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSIONES = {
-    "26.1": "0.145.1+26.1",
-    "26.2": "0.161.2+26.2",
-    "26.3": "0.170.0+26.3",
-    "26.4.1": "0.170.1+26.4.1",
+CONFIGURACIONES = {
+    "26.1.2": {
+        "minecraft": "~26.1",
+        "fabric_api": "0.155.5+26.1.2",
+        "motor_experimental": False,
+    },
+    "26.2": {
+        "minecraft": "~26.2",
+        "fabric_api": "0.161.2+26.2",
+        "motor_experimental": False,
+    },
+    "26.3": {
+        "minecraft": "~26.3",
+        "fabric_api": "0.170.0+26.3",
+        "motor_experimental": False,
+    },
+    "26.4.1": {
+        "minecraft": "~26.4",
+        "fabric_api": "0.170.1+26.4.1",
+        "motor_experimental": True,
+    },
 }
 
 ID_MOD = "capturador_minecraft"
@@ -29,9 +45,10 @@ RECURSO_TRADUCCION = "assets/capturador_minecraft/lang/es_es.json"
 
 
 def verificar(version: str, directorio: Path) -> Path:
-    if version not in VERSIONES:
-        raise ValueError(f"Versión no reconocida: {version}")
+    if version not in CONFIGURACIONES:
+        raise ValueError(f"Objetivo de compilación no reconocido: {version}")
 
+    configuracion = CONFIGURACIONES[version]
     candidatos = [
         archivo
         for archivo in directorio.glob("*.jar")
@@ -56,9 +73,7 @@ def verificar(version: str, directorio: Path) -> Path:
         metadatos = json.loads(jar.read("fabric.mod.json").decode("utf-8"))
 
         if metadatos.get("id") != ID_MOD:
-            raise RuntimeError(
-                f"ID incorrecto: {metadatos.get('id')!r}."
-            )
+            raise RuntimeError(f"ID incorrecto: {metadatos.get('id')!r}.")
 
         if metadatos.get("version") != "0.1.0":
             raise RuntimeError(
@@ -66,12 +81,11 @@ def verificar(version: str, directorio: Path) -> Path:
             )
 
         dependencias = metadatos.get("depends", {})
-        minecraft_esperado = f"~{version}"
-        if dependencias.get("minecraft") != minecraft_esperado:
+        if dependencias.get("minecraft") != configuracion["minecraft"]:
             raise RuntimeError(
                 "Dependencia de Minecraft incorrecta: "
                 f"{dependencias.get('minecraft')!r}; "
-                f"se esperaba {minecraft_esperado!r}."
+                f"se esperaba {configuracion['minecraft']!r}."
             )
 
         if dependencias.get("fabricloader") != ">=0.20.1":
@@ -80,12 +94,11 @@ def verificar(version: str, directorio: Path) -> Path:
         if dependencias.get("java") != ">=25":
             raise RuntimeError("La dependencia de Java no coincide.")
 
-        fabric_api_esperada = VERSIONES[version]
-        if dependencias.get("fabric-api") != fabric_api_esperada:
+        if dependencias.get("fabric-api") != configuracion["fabric_api"]:
             raise RuntimeError(
                 "Dependencia de Fabric API incorrecta: "
                 f"{dependencias.get('fabric-api')!r}; "
-                f"se esperaba {fabric_api_esperada!r}."
+                f"se esperaba {configuracion['fabric_api']!r}."
             )
 
         entrypoints = metadatos.get("entrypoints", {}).get("client", [])
@@ -99,12 +112,11 @@ def verificar(version: str, directorio: Path) -> Path:
                 + ", ".join(sorted(faltantes))
             )
 
-        if version == "26.4.1" and CLASE_EXPERIMENTAL not in nombres:
-            raise RuntimeError("Falta el motor experimental de Minecraft 26.4.1.")
-
-        if version != "26.4.1" and CLASE_EXPERIMENTAL in nombres:
+        motor_presente = CLASE_EXPERIMENTAL in nombres
+        if motor_presente != configuracion["motor_experimental"]:
             raise RuntimeError(
-                f"El motor experimental 26.4.1 no debe incluirse en Minecraft {version}."
+                "La presencia del motor experimental no coincide con "
+                f"el objetivo {version}."
             )
 
         if RECURSO_TRADUCCION not in nombres:
@@ -115,7 +127,7 @@ def verificar(version: str, directorio: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", required=True, choices=sorted(VERSIONES))
+    parser.add_argument("--version", required=True, choices=sorted(CONFIGURACIONES))
     parser.add_argument("--directorio", type=Path, default=Path("build/libs"))
     args = parser.parse_args()
 
@@ -131,10 +143,10 @@ def main() -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
-    print(f"JAR verificado para Minecraft {args.version}: {jar_path.name}")
-    print("Metadatos, punto de entrada, motores y traducción: correctos.")
-    if args.version == "26.4.1":
-        print("Motor experimental de 26.4.1: presente.")
+    print(f"JAR verificado para la familia de Minecraft {args.version}: {jar_path.name}")
+    print("Metadatos, punto de entrada, motor y traducción: correctos.")
+    if CONFIGURACIONES[args.version]["motor_experimental"]:
+        print("Motor experimental de la familia 26.4.x: presente.")
     return 0
 
 
