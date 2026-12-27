@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprueba metadatos y clases del JAR de cada familia compatible."""
+"""Comprueba los metadatos y clases del JAR para cada parche soportado."""
 
 from __future__ import annotations
 
@@ -9,7 +9,17 @@ import sys
 import zipfile
 from pathlib import Path
 
-CONFIGURACIONES = {
+FAMILIAS = {
+    "26.1": {
+        "minecraft": "~26.1",
+        "fabric_api": "0.155.5+26.1.2",
+        "motor_experimental": False,
+    },
+    "26.1.1": {
+        "minecraft": "~26.1",
+        "fabric_api": "0.155.5+26.1.2",
+        "motor_experimental": False,
+    },
     "26.1.2": {
         "minecraft": "~26.1",
         "fabric_api": "0.155.5+26.1.2",
@@ -24,6 +34,11 @@ CONFIGURACIONES = {
         "minecraft": "~26.3",
         "fabric_api": "0.170.0+26.3",
         "motor_experimental": False,
+    },
+    "26.4": {
+        "minecraft": "~26.4",
+        "fabric_api": "0.170.1+26.4.1",
+        "motor_experimental": True,
     },
     "26.4.1": {
         "minecraft": "~26.4",
@@ -45,10 +60,10 @@ RECURSO_TRADUCCION = "assets/capturador_minecraft/lang/es_es.json"
 
 
 def verificar(version: str, directorio: Path) -> Path:
-    if version not in CONFIGURACIONES:
-        raise ValueError(f"Objetivo de compilación no reconocido: {version}")
+    if version not in FAMILIAS:
+        raise ValueError(f"Versión no reconocida: {version}")
 
-    configuracion = CONFIGURACIONES[version]
+    configuracion = FAMILIAS[version]
     candidatos = [
         archivo
         for archivo in directorio.glob("*.jar")
@@ -102,8 +117,13 @@ def verificar(version: str, directorio: Path) -> Path:
             )
 
         entrypoints = metadatos.get("entrypoints", {}).get("client", [])
-        if "es.roy.capturadorminecraft.CapturadorMinecraftCliente" not in entrypoints:
-            raise RuntimeError("No se ha encontrado el punto de entrada del cliente.")
+        if (
+            "es.roy.capturadorminecraft.CapturadorMinecraftCliente"
+            not in entrypoints
+        ):
+            raise RuntimeError(
+                "No se ha encontrado el punto de entrada del cliente."
+            )
 
         faltantes = CLASES_REQUERIDAS - nombres
         if faltantes:
@@ -127,7 +147,7 @@ def verificar(version: str, directorio: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", required=True, choices=sorted(CONFIGURACIONES))
+    parser.add_argument("--version", required=True, choices=sorted(FAMILIAS))
     parser.add_argument("--directorio", type=Path, default=Path("build/libs"))
     args = parser.parse_args()
 
@@ -143,9 +163,9 @@ def main() -> int:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
-    print(f"JAR verificado para la familia de Minecraft {args.version}: {jar_path.name}")
-    print("Metadatos, punto de entrada, motor y traducción: correctos.")
-    if CONFIGURACIONES[args.version]["motor_experimental"]:
+    print(f"JAR verificado para Minecraft {args.version}: {jar_path.name}")
+    print("Metadatos, punto de entrada, clases y traducción: correctos.")
+    if FAMILIAS[args.version]["motor_experimental"]:
         print("Motor experimental de la familia 26.4.x: presente.")
     return 0
 
