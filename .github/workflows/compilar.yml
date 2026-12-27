@@ -10,24 +10,36 @@ permissions:
 
 jobs:
   compilar:
-    name: Minecraft ${{ matrix.minecraft }} (adaptador ${{ matrix.familia }})
+    name: Minecraft ${{ matrix.minecraft }} (familia ${{ matrix.familia }})
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Un solo JAR para 26.1, 26.1.1 y 26.1.2.
+          # La familia 26.1.x comparte un JAR, pero se compilan los tres parches.
+          - minecraft: "26.1"
+            familia: "26.1.x"
+            publicar: false
+          - minecraft: "26.1.1"
+            familia: "26.1.x"
+            publicar: false
           - minecraft: "26.1.2"
             familia: "26.1.x"
             publicar: true
+
           - minecraft: "26.2"
             familia: "26.2"
             publicar: true
+
           - minecraft: "26.3"
             familia: "26.3"
             publicar: true
-          # Un solo JAR para 26.4 y 26.4.1.
+
+          # La familia 26.4.x comparte un JAR, pero se compilan ambos parches.
+          - minecraft: "26.4"
+            familia: "26.4.x"
+            publicar: false
           - minecraft: "26.4.1"
             familia: "26.4.x"
             publicar: true
@@ -54,7 +66,7 @@ jobs:
         run: python3 scripts/verificar_jar.py --version "${{ matrix.minecraft }}" --directorio build/libs
 
       - name: Verificar invariantes del motor experimental
-        if: matrix.minecraft == '26.4.1'
+        if: startsWith(matrix.minecraft, '26.4')
         run: python3 scripts/verificar_motor_experimental.py
 
       - name: Guardar el JAR de la familia
