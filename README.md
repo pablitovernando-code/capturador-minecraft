@@ -2,23 +2,27 @@
 
 Mod de cliente para Minecraft Java con Fabric. Realiza capturas PNG de resolución completa y busca reducir el trabajo añadido al renderizado.
 
-> **Estado:** los cuatro JAR se compilan y verifican automáticamente. El motor alternativo de 26.4.1 es experimental; todavía faltan pruebas dentro del juego y mediciones comparativas frente a F2.
+> **Estado:** se publican cuatro JAR para cubrir siete versiones de Minecraft. GitHub Actions compila cada parche exacto por separado y verifica el contenido de cada compilación. La compatibilidad en ejecución todavía requiere pruebas dentro del juego.
 
-## Versiones objetivo
+## Versiones y JAR
 
-| Minecraft | Fabric API de compilación | Teclado |
-| --- | --- | --- |
-| 26.1 | 0.145.1+26.1 | `KEYSYM` |
-| 26.2 | 0.161.2+26.2 | `KEYSYM` |
-| 26.3 | 0.170.0+26.3 | `KEYBOARD` |
-| 26.4.1 | 0.170.1+26.4.1 | `KEYBOARD` |
+| JAR | Versiones cubiertas | Minecraft usado en CI para compilar el JAR | Fabric API incluida como dependencia |
+| --- | --- | --- | --- |
+| `capturador-minecraft-26.1.x` | 26.1, 26.1.1 y 26.1.2 | 26.1.2 | 0.155.5+26.1.2 |
+| `capturador-minecraft-26.2` | 26.2 | 26.2 | 0.161.2+26.2 |
+| `capturador-minecraft-26.3` | 26.3 | 26.3 | 0.170.0+26.3 |
+| `capturador-minecraft-26.4.x` | 26.4 y 26.4.1 | 26.4.1 | 0.170.1+26.4.1 |
 
-Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25. Cada JAR declara también la versión exacta de Fabric API contra la que se compiló.
+Las familias 26.1.x y 26.4.x reutilizan un solo adaptador porque las APIs necesarias para este mod compilan contra todos los parches de su familia. La CI vuelve a compilar el código contra **cada versión exacta**, no solo contra el último parche. Los JAR distribuibles se generan desde 26.1.2 y 26.4.1, respectivamente.
+
+La dependencia de Minecraft usa el rango de la familia (`~26.1`, `~26.2`, `~26.3` o `~26.4`). Fabric API debe ser la versión indicada en la tabla.
+
+Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT y Java 25.
 
 ## Instalación y uso
 
-1. Descarga el JAR que corresponde exactamente a tu versión de Minecraft.
-2. Instala Fabric Loader y la Fabric API de esa misma versión.
+1. Descarga el JAR de la familia de tu versión de Minecraft.
+2. Instala Fabric Loader y la Fabric API indicada en la tabla.
 3. Copia el JAR del mod en la carpeta `mods` de la instancia.
 4. Inicia Minecraft con Fabric.
 5. Pulsa **F9** para solicitar una captura.
@@ -26,11 +30,11 @@ Las cuatro configuraciones usan Fabric Loader 0.20.1, Fabric Loom 1.20-SNAPSHOT 
 
 La tecla se puede cambiar desde **Opciones → Controles → Asignación de teclas**.
 
-## Dos motores para 26.4.1
+## Dos motores en la familia 26.4.x
 
 El motor normal sigue siendo el predeterminado: usa la captura de Minecraft y guarda el PNG en un hilo de trabajo.
 
-También se ha añadido un prototipo experimental opcional, solo para Minecraft 26.4.1. Para activarlo, añade este argumento a la JVM:
+También se ha añadido un prototipo experimental opcional. Para activarlo, añade este argumento a la JVM:
 
 ```text
 -Dcapturador.motorExperimental=true
@@ -40,9 +44,7 @@ Con F9, el prototipo intenta reutilizar hasta dos búferes de lectura GPU, compr
 
 El motor reproduce la inversión vertical y el alfa opaco de la captura vanilla. Si no puede verificar con seguridad una transferencia GPU, deshabilita el motor experimental, conserva los recursos potencialmente ocupados hasta cerrar el backend y recurre a la captura estable para las siguientes solicitudes.
 
-**Este prototipo no está demostrado como más rápido que F2.** Reutilizar búferes puede reducir asignaciones, pero la transferencia de píxeles desde la GPU sigue siendo necesaria. Hay que medir la captura, los tiempos de fotograma, la memoria y la calidad en Vulkan y OpenGL antes de promoverlo a motor predeterminado.
-
-Las versiones 26.1, 26.2 y 26.3 continúan usando el motor estable.
+**El prototipo no está demostrado como más rápido que F2.** Además, aunque compila contra 26.4 y 26.4.1, su funcionamiento gráfico debe probarse por separado en ambos parches y con Vulkan y OpenGL antes de recomendar su activación. Déjalo desactivado durante las primeras pruebas.
 
 ## Diseño de la captura estable
 
@@ -65,39 +67,49 @@ El registro separa el tiempo desde la solicitud hasta que Minecraft entrega la i
 
 ## Arquitectura multiversión
 
-| Versión | Acceso al objetivo principal |
-| --- | --- |
-| 26.1 | `Minecraft.getMainRenderTarget()` |
-| 26.2 | `Minecraft.gameRenderer.mainRenderTarget()` |
-| 26.3 | `Minecraft.gameRenderer.mainRenderTarget()` |
-| 26.4.1 | `Minecraft.gameRenderer.mainRenderTarget()` |
+| Familia | Adaptador de entrada | Acceso al objetivo principal |
+| --- | --- | --- |
+| 26.1.x | `KEYSYM` | Adaptador 26.1: `Minecraft.getMainRenderTarget()` |
+| 26.2 | `KEYSYM` | Adaptador 26.2: `Minecraft.gameRenderer.mainRenderTarget()` |
+| 26.3 | `KEYBOARD` | Adaptador 26.3: `Minecraft.gameRenderer.mainRenderTarget()` |
+| 26.4.x | `KEYBOARD` | Adaptador 26.4.1: `Minecraft.gameRenderer.mainRenderTarget()` |
 
-También se aíslan las diferencias de entrada de teclado. Cada versión se compila por separado y genera su propio JAR.
+La compilación exacta de cada parche se mantiene en CI para detectar cambios inesperados aunque el JAR se comparta dentro de una familia.
 
 ## Compilar localmente
 
-Necesitas Java 25 y Gradle 9.9.4.
+Necesitas Java 25 y Gradle 9.9.4. Puedes compilar cualquier versión exacta de la matriz:
 
 ```bash
-gradle build -PtargetMinecraft=26.1
-gradle build -PtargetMinecraft=26.2
-gradle build -PtargetMinecraft=26.3
-gradle build -PtargetMinecraft=26.4.1
+gradle clean build -PtargetMinecraft=26.1
+gradle clean build -PtargetMinecraft=26.1.1
+gradle clean build -PtargetMinecraft=26.1.2
+gradle clean build -PtargetMinecraft=26.2
+gradle clean build -PtargetMinecraft=26.3
+gradle clean build -PtargetMinecraft=26.4
+gradle clean build -PtargetMinecraft=26.4.1
 ```
 
-El JAR de cada versión aparece en `build/libs/`.
+El nombre del JAR identifica la familia compatible. Para generar el JAR distribuible de una familia se usa el último parche de esa familia: 26.1.2, 26.2, 26.3 o 26.4.1.
 
 ## Validación
 
-GitHub Actions compila cada variante y comprueba los metadatos de Fabric, las dependencias, el punto de entrada, las clases del motor y la traducción española. En 26.4.1 también comprueba que el prototipo experimental se incluye. Los artefactos descargables excluyen los JAR de fuentes.
+GitHub Actions ejecuta siete compilaciones independientes, una por cada versión exacta de Minecraft. Cada compilación comprueba:
 
-Esta validación confirma la estructura del artefacto, pero no sustituye las pruebas dentro del juego.
+- Que el proyecto compila contra las clases de esa versión.
+- Que el JAR incluye el punto de entrada del cliente, los servicios y el adaptador.
+- Que el manifiesto declara el rango de Minecraft y la versión de Fabric API correspondientes.
+- Que se incluye la traducción española.
+- Que el motor experimental solo aparece en el artefacto de la familia 26.4.x.
 
-## Pruebas pendientes
+Solo cuatro de los siete trabajos publican un artefacto, uno por familia. **Una compilación correcta confirma compatibilidad de compilación, no compatibilidad completa en ejecución.**
 
+## Pruebas pendientes dentro del juego
+
+- Instalar y arrancar el JAR compartido en cada uno de los siete parches.
 - Capturas en el menú, en un mundo y con interfaces abiertas.
 - Igualdad de píxeles, orientación y alfa frente a F2.
-- Funcionamiento con Vulkan y OpenGL.
+- Funcionamiento con Vulkan y OpenGL en 26.4 y 26.4.1.
 - Comparación directa del impacto frente a F2.
 - Impacto en los tiempos de fotograma y uso de memoria.
 - Interoperabilidad con Sodium, Iris, cambios de resolución y recreación de dispositivos gráficos.
