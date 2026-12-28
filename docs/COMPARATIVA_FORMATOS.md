@@ -206,9 +206,20 @@ No se seleccionará un nuevo formato por defecto hasta que una prueba real demue
 - [LWJGL BufferUtils: requisito de buffers directos y ausencia de copia al pasar a native](https://javadoc.lwjgl.org/org/lwjgl/BufferUtils.html)
 - [MappedView 26.4: ByteBuffer y cierre de la vista](https://aldak0.ru/javadoc/26.4.x/com/mojang/renderpearl/api/buffers/GpuBufferSlice.MappedView.html)
 
-## Estado
+## Estado actual del comparador
 
 - Investigación de APIs y código: realizada.
-- Formato ganador: pendiente de benchmark real.
-- Cambio de formato predeterminado: no realizado.
-- Pruebas dentro de Minecraft 26.4/26.4.1 con Vulkan y OpenGL: pendientes.
+- Comparador experimental implementado en `ComparadorFormatos.java`, exclusivo de la familia 26.4.x.
+- Activación: argumento JVM `-Dcapturador.benchmarkFormatos=true`; la tecla F10 solicita una única captura de referencia.
+- Variantes: PNG STB actual, QOI RGB y RGBA, JPEG q95 y q90 (solo si todos los píxeles tienen alfa 255), BMP RGBA, TGA RGBA con la configuración STB existente y RAW RGBA.
+- Protocolo en el cliente: dos calentamientos y veinte escrituras medidas por variante, rotando el orden.
+- Salida: carpeta `screenshots/CapturadorMinecraft/benchmarks/formatos_...`, con muestras, `resultados.csv` y `LEEME.txt`.
+- Métricas: tiempo de pared de codificación+escritura, mediana, p95, máximo, tiempo CPU del hilo codificador si la JVM permite medirlo y tamaño final.
+- Compilación: los jobs de Minecraft 26.4 y 26.4.1 de la ejecución CI 57 han pasado. El job de Minecraft 26.1 falló al descargar dependencias desde Maven Central por HTTP 429; no es una falla del código 26.4.x.
+- Medición real en el equipo objetivo: pendiente.
+- Comparación de píxeles decodificados y métricas de calidad JPEG: pendientes.
+- Pico de memoria nativa/heap y VRAM: no se mide todavía.
+- Comparación de la ruta completa F9/motor GPU frente a F2: pendiente. F10 usa una captura de referencia de Minecraft para aislar los codificadores.
+- Formato ganador y cambio del formato predeterminado: no decididos.
+
+El benchmark actual mide el coste de codificar y escribir los mismos píxeles. No permite concluir todavía qué formato reduce más los tirones de F9 ni cuál usa menos memoria máxima. Para eso hará falta combinar sus resultados con mediciones de fotogramas y memoria del motor completo.
