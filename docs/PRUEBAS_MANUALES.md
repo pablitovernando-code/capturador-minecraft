@@ -55,6 +55,24 @@ Para cada una de las siete versiones:
 5. Cambiar la resolución y comprobar que el mod continúa capturando correctamente.
 6. Repetir el arranque y cierre del mundo para comprobar el ciclo de vida de los recursos gráficos.
 
+## Comparar formatos en 26.4.x (benchmark experimental)
+
+Esta prueba solo está disponible en los JAR de la familia 26.4.x y permanece desactivada por defecto. No cambia F9 ni el formato PNG habitual.
+
+1. Añadir `-Dcapturador.benchmarkFormatos=true` a los argumentos de la JVM.
+2. Iniciar Minecraft 26.4 o 26.4.1 con el JAR `capturador-minecraft-26.4.x`.
+3. Entrar en un mundo y esperar a que la escena esté estable.
+4. Pulsar F10 una vez. Se toma una única captura de referencia y se procesan los formatos en un trabajador separado.
+5. Esperar a que el registro indique que el benchmark terminó.
+6. Abrir `screenshots/CapturadorMinecraft/benchmarks` y la carpeta `formatos_...` más reciente.
+7. Revisar `resultados.csv`, `LEEME.txt` y los archivos de muestra.
+
+La primera versión compara PNG STB actual, QOI RGB/RGBA cuando el alfa es opaco, JPEG q95/q90 cuando el alfa es opaco, BMP RGBA, TGA RGBA con la configuración STB existente y RAW RGBA. Se realizan dos calentamientos y veinte escrituras medidas por variante. El CSV incluye mediana, p95, máximo, CPU del hilo codificador si la JVM permite medirla y tamaño final.
+
+El tiempo medido incluye codificación y escritura al SSD. Esta prueba aísla los codificadores usando los mismos píxeles, pero todavía no mide el coste de lectura GPU del motor experimental ni demuestra una mejora de FPS. JPEG tiene pérdida; QOI, PNG, BMP, TGA y RAW conservan los píxeles. RAW es un flujo RGBA sin cabecera y necesita las dimensiones registradas para interpretarse.
+
+No se debe ejecutar repetidamente mientras una prueba está en curso. El benchmark es experimental y puede elevar temporalmente la carga de CPU/disco; F9 conserva su comportamiento habitual.
+
 ## Probar el motor experimental de 26.4.x
 
 El motor experimental permanece desactivado por defecto. No lo actives hasta que el motor estable haya pasado las pruebas básicas de esa versión.
