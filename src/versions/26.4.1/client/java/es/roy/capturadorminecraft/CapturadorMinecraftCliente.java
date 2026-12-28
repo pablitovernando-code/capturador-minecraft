@@ -17,6 +17,8 @@ public final class CapturadorMinecraftCliente implements ClientModInitializer {
 
     private static final boolean MOTOR_EXPERIMENTAL =
             Boolean.getBoolean("capturador.motorExperimental");
+    private static final boolean BENCHMARK_FORMATOS =
+            ComparadorFormatos.estaActivado();
 
     private static final KeyMapping.Category CATEGORIA =
             KeyMapping.Category.register(
@@ -33,6 +35,17 @@ public final class CapturadorMinecraftCliente implements ClientModInitializer {
                     )
             );
 
+    private static final KeyMapping TECLA_BENCHMARK = BENCHMARK_FORMATOS
+            ? KeyMappingHelper.registerKeyMapping(
+                    new KeyMapping(
+                            "key.capturador_minecraft.benchmark_formatos",
+                            InputConstants.Type.KEYBOARD,
+                            InputConstants.KEY_F10,
+                            CATEGORIA
+                    )
+            )
+            : null;
+
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(cliente -> {
@@ -47,16 +60,24 @@ public final class CapturadorMinecraftCliente implements ClientModInitializer {
                     ServicioCapturas.solicitarCaptura(cliente);
                 }
             }
+
+            if (BENCHMARK_FORMATOS && TECLA_BENCHMARK != null) {
+                while (TECLA_BENCHMARK.consumeClick()) {
+                    ComparadorFormatos.solicitar(cliente);
+                }
+            }
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(cliente -> {
             MotorCapturaExperimental.cerrar(cliente);
             ServicioCapturas.cerrar(cliente);
+            ComparadorFormatos.cerrar();
         });
 
         LOGGER.info(
-                "Capturador de Minecraft iniciado para 26.4.1. Motor experimental: {}.",
-                MOTOR_EXPERIMENTAL ? "activado" : "desactivado"
+                "Capturador de Minecraft iniciado para 26.4.1. Motor experimental: {}; benchmark de formatos: {}.",
+                MOTOR_EXPERIMENTAL ? "activado" : "desactivado",
+                BENCHMARK_FORMATOS ? "activado (F10)" : "desactivado"
         );
     }
 }
