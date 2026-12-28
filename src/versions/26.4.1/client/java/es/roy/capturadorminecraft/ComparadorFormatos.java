@@ -85,7 +85,7 @@ public final class ComparadorFormatos {
 
         private Resultado(Variante variante, Path directorio) {
             this.variante = variante;
-            this.archivo = directorio.resolve("captura." + variante.extension());
+            this.archivo = directorio.resolve("captura_" + variante.nombre() + "." + variante.extension());
         }
     }
 
