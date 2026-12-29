@@ -2,7 +2,23 @@ name: Compilar familias compatibles
 
 on:
   push:
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "tests/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - ".github/workflows/**"
   pull_request:
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "tests/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 concurrency:
