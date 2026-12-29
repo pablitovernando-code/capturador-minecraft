@@ -73,6 +73,24 @@ El tiempo medido incluye codificación y escritura al SSD. Esta prueba aísla lo
 
 No se debe ejecutar repetidamente mientras una prueba está en curso. El benchmark es experimental y puede elevar temporalmente la carga de CPU/disco; F9 conserva su comportamiento habitual.
 
+### Verificar automáticamente los archivos generados
+
+El repositorio incluye `scripts/analizar_benchmark.py`. Desde la carpeta raíz del repositorio, ejecuta en Windows:
+
+```powershell
+py scripts\analizar_benchmark.py "C:\ruta\a\screenshots\CapturadorMinecraft\benchmarks\formatos_..."
+```
+
+En Linux/macOS:
+
+```bash
+python3 scripts/analizar_benchmark.py "/ruta/a/screenshots/CapturadorMinecraft/benchmarks/formatos_..."
+```
+
+El analizador usa el RAW RGBA como referencia y comprueba dimensiones, estructura e integridad de PNG, QOI, BMP y TGA; después compara cada canal RGBA píxel a píxel. También calcula SHA-256 de las muestras y crea `informe.md` e `informe.json`. JPEG se evalúa con MSE/PSNR solo cuando Pillow está instalado; no es necesario para los formatos sin pérdida.
+
+Para que una muestra sin pérdida deba superar la comparación exacta, añade `--estricto`. El analizador no sustituye la comparación de F2/F9 ni mide FPS, VRAM o memoria nativa.
+
 ## Probar el motor experimental de 26.4.x
 
 El motor experimental permanece desactivado por defecto. No lo actives hasta que el motor estable haya pasado las pruebas básicas de esa versión.
