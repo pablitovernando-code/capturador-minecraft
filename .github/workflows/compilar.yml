@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  probar-analizador:
+    name: Pruebas del analizador de benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v6
+      - name: Ejecutar pruebas unitarias del analizador
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Comprobar la interfaz de línea de comandos
+        run: python3 scripts/analizar_benchmark.py --help
+
   compilar:
     name: Minecraft ${{ matrix.minecraft }} (familia ${{ matrix.familia }})
     runs-on: ubuntu-latest
