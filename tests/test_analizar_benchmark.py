@@ -165,7 +165,7 @@ class DecoderTests(unittest.TestCase):
         data.extend((0xFE, 1, 2, 3))  # QOI_OP_RGB
         hash_initial = (0 * 3 + 0 * 5 + 0 * 7 + 255 * 11) & 63
         data.append(hash_initial)  # QOI_OP_INDEX al píxel inicial
-        data.extend(b"\\0\\0\\0\\0\\0\\0\\0\\1")
+        data.extend(b"\0\0\0\0\0\0\0\1")
         path = self.put("run-index.qoi", bytes(data))
         expected = bytes((0, 0, 0, 255, 1, 2, 3, 255, 0, 0, 0, 255))
         self.assertEqual(decodificar_qoi(path).rgba, expected)
