@@ -156,6 +156,20 @@ class DecoderTests(unittest.TestCase):
         path = self.put("rgb.qoi", make_qoi(pixels, 2, 1, 3))
         self.assertEqual(decodificar_qoi(path).rgba, pixels)
 
+    def test_qoi_run_updates_index_for_initial_previous_pixel(self) -> None:
+        # El primer píxel es igual al valor inicial QOI (0, 0, 0, 255),
+        # por lo que se codifica como RUN. El último vuelve a él mediante INDEX.
+        data = bytearray(b"qoif")
+        data.extend(struct.pack(">IIBB", 3, 1, 3, 0))
+        data.append(0xC0)  # QOI_OP_RUN, un píxel inicial
+        data.extend((0xFE, 1, 2, 3))  # QOI_OP_RGB
+        hash_initial = (0 * 3 + 0 * 5 + 0 * 7 + 255 * 11) & 63
+        data.append(hash_initial)  # QOI_OP_INDEX al píxel inicial
+        data.extend(b"\\0\\0\\0\\0\\0\\0\\0\\1")
+        path = self.put("run-index.qoi", bytes(data))
+        expected = bytes((0, 0, 0, 255, 1, 2, 3, 255, 0, 0, 0, 255))
+        self.assertEqual(decodificar_qoi(path).rgba, expected)
+
     def test_bmp_rgba_masks_and_bottom_up_rows(self) -> None:
         path = self.put("image.bmp", make_bmp(PIXELS, 2, 2))
         self.assertEqual(decodificar_bmp(path), REFERENCE)
