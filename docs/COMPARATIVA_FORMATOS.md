@@ -193,6 +193,22 @@ Minecraft 26.4 usa Vulkan por defecto y recurre a OpenGL si Vulkan 1.2 no es com
 
 No se seleccionará un nuevo formato por defecto hasta que una prueba real demuestre que reduce el coste de F9 sin degradación no aceptada.
 
+## 7. Verificación automática de resultados
+
+El benchmark escribe una muestra de cada variante y conserva una salida RAW RGBA de referencia. El repositorio incluye `scripts/analizar_benchmark.py`, un analizador independiente de Minecraft y sin dependencias obligatorias de terceros.
+
+La herramienta:
+- Lee el CSV y comprueba que las dimensiones y tamaños declarados coinciden.
+- Decodifica PNG (incluidos sus filtros y CRC), QOI, BMP y TGA.
+- Reconstruye RGBA y compara cada canal de cada píxel con RAW. Una variante sin pérdida solo se considera exacta cuando todos los bytes coinciden.
+- Calcula SHA-256 de cada archivo de muestra.
+- Cuando Pillow está disponible, decodifica JPEG y calcula MSE y PSNR frente a RAW. Sin Pillow, lo indica y no inventa una métrica.
+- Genera `informe.md` y `informe.json` con los datos, estados de validación y clasificaciones separadas por mediana, p95 y tamaño.
+
+Las pruebas unitarias generan imágenes sintéticas y cubren PNG RGBA/filtros/CRC, QOI RGB/RGBA, BMP con máscaras alfa, TGA y detección de diferencias de píxel. GitHub Actions ejecuta estas pruebas en cada cambio.
+
+Esta verificación demuestra la coherencia de los archivos de muestra, no que la captura en vivo de Minecraft sea visualmente idéntica a F2. Tampoco convierte la clasificación de mediana en un ganador global: el benchmark actual sigue midiendo codificación y escritura juntas. La memoria nativa, VRAM y los tiempos de fotograma requieren una fase separada.
+
 ## Fuentes técnicas
 
 - [Minecraft Java Edition 26.4: Vulkan por defecto; OpenGL como alternativa](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4)
