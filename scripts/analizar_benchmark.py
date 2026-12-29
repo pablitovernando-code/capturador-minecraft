@@ -197,8 +197,10 @@ def decodificar_qoi(ruta: Path) -> Imagen:
             run = (b1 & 63) + 1
             exigir(escritos + run <= total, "QOI run excede los píxeles declarados.")
             px = bytes(previo)
+            slot = (previo[0] * 3 + previo[1] * 5 + previo[2] * 7 + previo[3] * 11) & 63
             for _ in range(run):
                 salida[escritos * 4:escritos * 4 + 4] = px
+                tabla[slot] = previo
                 escritos += 1
             continue
 
