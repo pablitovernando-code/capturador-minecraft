@@ -65,6 +65,16 @@ Para medir las fases del motor estable, añade este argumento a la JVM:
 
 El registro separa el tiempo desde la solicitud hasta que Minecraft entrega la imagen, la espera de cola, la escritura PNG y el tiempo total. La primera medición no es exclusivamente tiempo de GPU: también incluye planificación y callback.
 
+## Analizar los resultados del benchmark 26.4.x
+
+El repositorio incluye `scripts/analizar_benchmark.py` para comprobar los archivos que genera F10. Desde la raíz del repositorio:
+
+```powershell
+py scripts\analizar_benchmark.py "C:\ruta\a\formatos_..."
+```
+
+Comprueba PNG, QOI, BMP y TGA contra la muestra RAW RGBA, compara los píxeles exactamente y genera `informe.md` y `informe.json`. Para medir JPEG en MSE/PSNR se puede instalar Pillow; no se necesita Pillow para los formatos sin pérdida. La herramienta es externa al juego y no afecta al uso normal de F9.
+
 ## Arquitectura multiversión
 
 | Familia | Adaptador de entrada | Acceso al objetivo principal |
