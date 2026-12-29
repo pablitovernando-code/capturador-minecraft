@@ -71,8 +71,12 @@ def make_qoi(pixels: bytes, w: int, h: int, channels: int = 4) -> bytes:
     output.extend(struct.pack(">IIBB", w, h, channels, 0))
     for index in range(w * h):
         r, g, b, a = pixels[index * 4:index * 4 + 4]
-        output.append(0xFF)
-        output.extend((r, g, b, a) if channels == 4 else (r, g, b))
+        if channels == 4:
+            output.append(0xFF)
+            output.extend((r, g, b, a))
+        else:
+            output.append(0xFE)
+            output.extend((r, g, b))
     output.extend(b"\0\0\0\0\0\0\0\1")
     return bytes(output)
 
